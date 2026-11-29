@@ -1,0 +1,374 @@
+import { createHash } from "node:crypto";
+import { and, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
+import { z } from "zod";
+import { encrypt, inviteCode, randomToken, sha256 } from "./crypto";
+import type { Db } from "./db/client";
+import {
+  apiCalls,
+  DEFAULT_SETTINGS,
+  devices,
+  engagements,
+  groups,
+  memberships,
+  notifications,
+  oauthStates,
+  posts,
+  sessions,
+  users,
+  type GroupSettings,
+} from "./db/schema";
+import { computeScores, estimateMonthlyRequests } from "./scoring";
+import { xForGroup } from "./x";
+
+export class HttpError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+type Group = typeof groups.$inferSelect;
+
+// ---------- Groups ----------
+
+export const createGroupInput = z.object({
+  name: z.string().trim().min(1).max(60),
+  xClientId: z.string().trim().min(1),
+  xClientSecret: z.string().trim().optional(),
+  xBearerToken: z.string().trim().min(1),
+  pollIntervalSec: z.number().int().min(5).max(3600).optional(),
+});
+
+/** Creates a group and returns a one-time setup token; whoever signs in with it becomes admin. */
+export async function createGroup(db: Db, input: z.infer<typeof createGroupInput>) {
+  const setupToken = randomToken();
+  const [group] = await db
+    .insert(groups)
+    .values({
+      name: input.name,
+      inviteCode: inviteCode(),
+      xClientId: input.xClientId,
+      xClientSecretEnc: input.xClientSecret ? encrypt(input.xClientSecret) : null,
+      xBearerEnc: encrypt(input.xBearerToken),
+      pollIntervalSec: input.pollIntervalSec ?? 10,
+      setupTokenHash: sha256(setupToken),
+    })
+    .returning();
+  return { group: publicGroup(group, 0), setupToken };
+}
+
+export function publicGroup(g: Group, memberCount: number) {
+  return { id: g.id, name: g.name, inviteCode: g.inviteCode, memberCount, pollIntervalSec: g.pollIntervalSec };
+}
+
+export async function findGroupByInvite(db: Db, code: string) {
+  const [g] = await db.select().from(groups).where(eq(groups.inviteCode, code.trim().toUpperCase()));
+  if (!g) throw new HttpError(404, "No group with that code");
+  const [{ count }] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(memberships)
+    .where(and(eq(memberships.groupId, g.id), isNull(memberships.removedAt)));
+  return { group: g, public: publicGroup(g, count) };
+}
+
+// ---------- Sign in with X (OAuth 2.0 + PKCE, through the group's own X app) ----------
+
+export function callbackUrl(origin: string) {
+  return `${process.env.PUBLIC_API_URL ?? origin}/api/auth/x/callback`;
+}
+
+export async function startSignIn(db: Db, opts: { origin: string; inviteCode?: string; setupToken?: string; groupId?: string; returnTo: string }) {
+  let group: Group | undefined;
+  if (opts.setupToken) {
+    [group] = await db.select().from(groups).where(eq(groups.setupTokenHash, sha256(opts.setupToken)));
+  } else if (opts.inviteCode) {
+    group = (await findGroupByInvite(db, opts.inviteCode)).group;
+  }
+  if (!group) throw new HttpError(404, "Group not found");
+  const state = randomToken(24);
+  const codeVerifier = randomToken(48);
+  const codeChallenge = createHash("sha256").update(codeVerifier).digest("base64url");
+  await db.insert(oauthStates).values({ state, groupId: group.id, codeVerifier, returnTo: opts.returnTo, setupToken: opts.setupToken });
+  return xForGroup(db, group).authorizeUrl({ redirectUri: callbackUrl(opts.origin), state, codeChallenge });
+}
+
+export async function completeSignIn(db: Db, opts: { origin: string; state: string; code: string }) {
+  const [st] = await db.delete(oauthStates).where(eq(oauthStates.state, opts.state)).returning();
+  if (!st || Date.now() - st.createdAt.getTime() > 15 * 60_000) throw new HttpError(400, "Sign-in expired, try again");
+  const [group] = await db.select().from(groups).where(eq(groups.id, st.groupId));
+  const x = xForGroup(db, group);
+  const tokens = await x.exchangeCode({ code: opts.code, redirectUri: callbackUrl(opts.origin), codeVerifier: st.codeVerifier });
+  const me = await x.me(tokens.accessToken);
+
+  const [user] = await db
+    .insert(users)
+    .values({ xUserId: me.id, handle: me.handle, name: me.name, avatarUrl: me.avatarUrl })
+    .onConflictDoUpdate({ target: users.xUserId, set: { handle: me.handle, name: me.name, avatarUrl: me.avatarUrl, updatedAt: new Date() } })
+    .returning();
+
+  const isSetup = st.setupToken != null && group.setupTokenHash === sha256(st.setupToken);
+  const tokenFields = {
+    accessTokenEnc: encrypt(tokens.accessToken),
+    refreshTokenEnc: tokens.refreshToken ? encrypt(tokens.refreshToken) : null,
+    tokenExpiresAt: tokens.expiresAt,
+    scopes: tokens.scope,
+    removedAt: null,
+  };
+  const [existing] = await db.select().from(memberships).where(and(eq(memberships.groupId, group.id), eq(memberships.userId, user.id)));
+  if (existing?.removedAt && !isSetup) throw new HttpError(403, "You were removed from this group");
+  if (existing) {
+    await db.update(memberships).set({ ...tokenFields, ...(isSetup ? { role: "admin" as const } : {}) }).where(eq(memberships.id, existing.id));
+  } else {
+    await db.insert(memberships).values({ groupId: group.id, userId: user.id, role: isSetup ? "admin" : "member", ...tokenFields });
+  }
+  if (isSetup) await db.update(groups).set({ setupTokenHash: null }).where(eq(groups.id, group.id));
+
+  const sessionToken = randomToken();
+  await db.insert(sessions).values({ tokenHash: sha256(sessionToken), userId: user.id });
+  return { sessionToken, groupId: group.id, returnTo: st.returnTo };
+}
+
+export async function userForSession(db: Db, token: string | null | undefined) {
+  if (!token) throw new HttpError(401, "Sign in required");
+  const [row] = await db
+    .select({ user: users, sessionId: sessions.id })
+    .from(sessions)
+    .innerJoin(users, eq(users.id, sessions.userId))
+    .where(eq(sessions.tokenHash, sha256(token)));
+  if (!row) throw new HttpError(401, "Session expired");
+  void db.update(sessions).set({ lastUsedAt: new Date() }).where(eq(sessions.id, row.sessionId)).catch(() => {});
+  return row.user;
+}
+
+export async function signOut(db: Db, token: string) {
+  await db.delete(sessions).where(eq(sessions.tokenHash, sha256(token)));
+}
+
+async function requireMembership(db: Db, groupId: string, userId: string, role?: "admin") {
+  const [m] = await db
+    .select()
+    .from(memberships)
+    .where(and(eq(memberships.groupId, groupId), eq(memberships.userId, userId), isNull(memberships.removedAt)));
+  if (!m) throw new HttpError(404, "Group not found");
+  if (role === "admin" && m.role !== "admin") throw new HttpError(403, "Admins only");
+  const [group] = await db.select().from(groups).where(eq(groups.id, groupId));
+  return { membership: m, group };
+}
+
+// ---------- Reads for the app ----------
+
+export async function myGroups(db: Db, userId: string) {
+  const rows = await db
+    .select({ group: groups, role: memberships.role })
+    .from(memberships)
+    .innerJoin(groups, eq(groups.id, memberships.groupId))
+    .where(and(eq(memberships.userId, userId), isNull(memberships.removedAt)));
+  const counts = rows.length
+    ? await db
+        .select({ groupId: memberships.groupId, count: sql<number>`count(*)::int` })
+        .from(memberships)
+        .where(and(inArray(memberships.groupId, rows.map((r) => r.group.id)), isNull(memberships.removedAt)))
+        .groupBy(memberships.groupId)
+    : [];
+  const countOf = new Map(counts.map((c) => [c.groupId, c.count]));
+  return rows.map((r) => ({ ...publicGroup(r.group, countOf.get(r.group.id) ?? 0), role: r.role }));
+}
+
+async function groupMembers(db: Db, groupId: string) {
+  return db
+    .select({ userId: users.id, handle: users.handle, name: users.name, avatarUrl: users.avatarUrl, role: memberships.role, joinedAt: memberships.joinedAt })
+    .from(memberships)
+    .innerJoin(users, eq(users.id, memberships.userId))
+    .where(and(eq(memberships.groupId, groupId), isNull(memberships.removedAt)));
+}
+
+export async function feed(db: Db, groupId: string, userId: string, limit = 50) {
+  await requireMembership(db, groupId, userId);
+  const members = await groupMembers(db, groupId);
+  const byId = new Map(members.map((m) => [m.userId, m]));
+  const rows = await db.select().from(posts).where(eq(posts.groupId, groupId)).orderBy(desc(posts.postedAt)).limit(limit);
+  const ids = rows.map((p) => p.id);
+  const engs = ids.length
+    ? await db.select().from(engagements).where(and(inArray(engagements.postId, ids), isNull(engagements.goneAt)))
+    : [];
+  return rows.map((p) => {
+    const author = byId.get(p.authorUserId);
+    const pe = engs.filter((e) => e.postId === p.id);
+    const eligible = members.filter((m) => m.userId !== p.authorUserId && m.joinedAt <= p.postedAt).length;
+    return {
+      id: p.id,
+      xPostId: p.xPostId,
+      url: `https://x.com/${author?.handle ?? "i"}/status/${p.xPostId}`,
+      author: author ? { userId: author.userId, handle: author.handle, name: author.name, avatarUrl: author.avatarUrl } : null,
+      text: p.text,
+      postedAt: p.postedAt.toISOString(),
+      mine: p.authorUserId === userId,
+      myEngagement: [...new Set(pe.filter((e) => e.userId === userId).map((e) => e.type))],
+      boosters: new Set(pe.map((e) => e.userId)).size,
+      eligible,
+    };
+  });
+}
+
+export async function postDetail(db: Db, groupId: string, postId: string, userId: string) {
+  await requireMembership(db, groupId, userId);
+  const [p] = await db.select().from(posts).where(and(eq(posts.id, postId), eq(posts.groupId, groupId)));
+  if (!p) throw new HttpError(404, "Post not found");
+  const members = await groupMembers(db, groupId);
+  const engs = await db.select().from(engagements).where(eq(engagements.postId, p.id));
+  const author = members.find((m) => m.userId === p.authorUserId);
+  const rows = members
+    .filter((m) => m.userId !== p.authorUserId)
+    .map((m) => {
+      const mine = engs.filter((e) => e.userId === m.userId);
+      const live = mine.filter((e) => !e.goneAt);
+      return {
+        userId: m.userId,
+        handle: m.handle,
+        name: m.name,
+        avatarUrl: m.avatarUrl,
+        firstResponseSec: live.length ? Math.min(...live.map((e) => e.latencySec)) : null,
+        engagements: mine.map((e) => ({
+          type: e.type,
+          latencySec: e.latencySec,
+          exact: e.occurredAt != null,
+          firstSeenAt: e.firstSeenAt.toISOString(),
+          observedAfter: e.observedAfter?.toISOString() ?? null,
+          gone: e.goneAt != null,
+        })),
+      };
+    })
+    .sort((a, b) => (a.firstResponseSec ?? Infinity) - (b.firstResponseSec ?? Infinity));
+  return {
+    id: p.id,
+    xPostId: p.xPostId,
+    url: `https://x.com/${author?.handle ?? "i"}/status/${p.xPostId}`,
+    author: author ? { userId: author.userId, handle: author.handle, name: author.name } : null,
+    text: p.text,
+    postedAt: p.postedAt.toISOString(),
+    lastCheckedAt: p.lastCheckedAt?.toISOString() ?? null,
+    tracking: p.nextCheckAt != null,
+    members: rows,
+  };
+}
+
+export async function leaderboard(db: Db, groupId: string, userId: string, days = 30) {
+  const { group } = await requireMembership(db, groupId, userId);
+  const since = new Date(Date.now() - days * 86400_000);
+  const members = await groupMembers(db, groupId);
+  const ps = await db.select().from(posts).where(and(eq(posts.groupId, groupId), gte(posts.postedAt, since)));
+  const engs = ps.length
+    ? await db.select().from(engagements).where(inArray(engagements.postId, ps.map((p) => p.id)))
+    : [];
+  const scores = computeScores(
+    ps.map((p) => ({ id: p.id, authorUserId: p.authorUserId, postedAt: p.postedAt })),
+    engs.map((e) => ({ postId: e.postId, userId: e.userId, type: e.type, latencySec: e.latencySec, gone: e.goneAt != null })),
+    members.map((m) => ({ userId: m.userId, joinedAt: m.joinedAt })),
+    group.settings,
+  );
+  const byId = new Map(members.map((m) => [m.userId, m]));
+  return {
+    days,
+    posts: ps.length,
+    rows: scores.map((s, i) => ({ rank: i + 1, handle: byId.get(s.userId)?.handle, name: byId.get(s.userId)?.name, avatarUrl: byId.get(s.userId)?.avatarUrl, ...s })),
+  };
+}
+
+// ---------- Admin ----------
+
+export const settingsInput = z.object({
+  name: z.string().trim().min(1).max(60).optional(),
+  xClientId: z.string().trim().min(1).optional(),
+  xClientSecret: z.string().trim().min(1).optional(),
+  xBearerToken: z.string().trim().min(1).optional(),
+  pollIntervalSec: z.number().int().min(5).max(3600).optional(),
+  paused: z.boolean().optional(),
+  settings: z
+    .object({
+      weights: z.object({ like: z.number(), repost: z.number(), reply: z.number(), quote: z.number() }).partial().optional(),
+      speedWindowSec: z.number().int().min(0).optional(),
+      includeReplies: z.boolean().optional(),
+      rawRetentionDays: z.number().int().min(0).max(365).optional(),
+    })
+    .optional(),
+});
+
+export async function groupSettings(db: Db, groupId: string, userId: string) {
+  const { group, membership } = await requireMembership(db, groupId, userId);
+  const members = await groupMembers(db, groupId);
+  const monthAgo = new Date(Date.now() - 30 * 86400_000);
+  const usage = await db
+    .select({ endpoint: apiCalls.endpoint, calls: sql<number>`count(*)::int`, results: sql<number>`coalesce(sum(${apiCalls.resultCount}),0)::int` })
+    .from(apiCalls)
+    .where(and(eq(apiCalls.groupId, groupId), gte(apiCalls.at, monthAgo)))
+    .groupBy(apiCalls.endpoint);
+  const isAdmin = membership.role === "admin";
+  return {
+    ...publicGroup(group, members.length),
+    role: membership.role,
+    paused: group.pausedReason != null,
+    settings: group.settings,
+    x: isAdmin ? { clientId: group.xClientId, hasClientSecret: group.xClientSecretEnc != null, hasBearerToken: true } : null,
+    estimate: estimateMonthlyRequests({ members: members.length, pollIntervalSec: group.pollIntervalSec, postsPerMemberPerDay: 2 }),
+    usageLast30Days: isAdmin ? usage : null,
+    members: members.map((m) => ({ userId: m.userId, handle: m.handle, name: m.name, role: m.role, joinedAt: m.joinedAt.toISOString() })),
+  };
+}
+
+export async function updateGroupSettings(db: Db, groupId: string, userId: string, input: z.infer<typeof settingsInput>) {
+  const { group } = await requireMembership(db, groupId, userId, "admin");
+  const merged: GroupSettings = {
+    ...DEFAULT_SETTINGS,
+    ...group.settings,
+    ...input.settings,
+    weights: { ...DEFAULT_SETTINGS.weights, ...group.settings.weights, ...input.settings?.weights },
+  };
+  await db
+    .update(groups)
+    .set({
+      name: input.name,
+      xClientId: input.xClientId,
+      xClientSecretEnc: input.xClientSecret ? encrypt(input.xClientSecret) : undefined,
+      xBearerEnc: input.xBearerToken ? encrypt(input.xBearerToken) : undefined,
+      pollIntervalSec: input.pollIntervalSec,
+      pausedReason: input.paused === undefined ? undefined : input.paused ? "Paused by admin" : null,
+      settings: merged,
+    })
+    .where(eq(groups.id, groupId));
+  return groupSettings(db, groupId, userId);
+}
+
+export async function rotateInvite(db: Db, groupId: string, userId: string) {
+  await requireMembership(db, groupId, userId, "admin");
+  const [g] = await db.update(groups).set({ inviteCode: inviteCode() }).where(eq(groups.id, groupId)).returning();
+  return { inviteCode: g.inviteCode };
+}
+
+export async function removeMember(db: Db, groupId: string, userId: string, targetUserId: string) {
+  await requireMembership(db, groupId, userId, targetUserId === userId ? undefined : "admin");
+  await db
+    .update(memberships)
+    .set({ removedAt: new Date(), accessTokenEnc: null, refreshTokenEnc: null })
+    .where(and(eq(memberships.groupId, groupId), eq(memberships.userId, targetUserId)));
+}
+
+export async function registerDevice(db: Db, userId: string, pushToken: string, platform?: string) {
+  await db
+    .insert(devices)
+    .values({ userId, pushToken, platform })
+    .onConflictDoUpdate({ target: devices.pushToken, set: { userId, platform, disabledAt: null } });
+}
+
+/** Raw export of everything recorded for a group (posts, engagements, notifications). Admin only. */
+export async function exportGroup(db: Db, groupId: string, userId: string) {
+  await requireMembership(db, groupId, userId, "admin");
+  const [ps, es, ns, ms] = await Promise.all([
+    db.select().from(posts).where(eq(posts.groupId, groupId)),
+    db.select().from(engagements).where(eq(engagements.groupId, groupId)),
+    db.select().from(notifications).where(eq(notifications.groupId, groupId)),
+    groupMembers(db, groupId),
+  ]);
+  return { members: ms, posts: ps, engagements: es, notifications: ns };
+}

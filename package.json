@@ -1,0 +1,14 @@
+{
+  "name": "group-boost",
+  "private": true,
+  "license": "MIT",
+  "packageManager": "pnpm@10.33.0",
+  "scripts": {
+    "dev": "pnpm --filter @group-boost/api dev",
+    "dev:ticker": "pnpm --filter @group-boost/worker ticker",
+    "mobile": "pnpm --filter mobile start",
+    "test": "pnpm --filter @group-boost/core test",
+    "typecheck": "pnpm -r typecheck",
+    "db:generate": "pnpm --filter @group-boost/core db:generate"
+  }
+}

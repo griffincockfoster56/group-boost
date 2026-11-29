@@ -1,0 +1,13 @@
+node_modules
+.next
+.env
+.env.local
+.data
+dist
+.expo
+.vercel
+ios
+android
+*.tsbuildinfo
+.DS_Store
+design/checks

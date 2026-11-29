@@ -1,0 +1,19 @@
+{
+  "name": "@group-boost/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "ticker": "tsx src/ticker.ts",
+    "loop": "tsx src/loop.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@group-boost/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3"
+  }
+}

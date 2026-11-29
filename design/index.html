@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="data:,">
+<title>Variations</title>
+<!--
+	Comparison page for variations of a Details reference.
+	Fill in the list of views below and change nothing else in this file.
+	Each view is a complete page of its own; "path" is its address relative to this file.
+	"id" is "reference" for the rebuilt original and "01", "02", … for the variations.
+	"name" is two or three words, "note" is one sentence.
+	"buttons" is "floating": the buttons lie over the top left corner of the view.
+	Set it to "above" when the detail itself sits in that corner, such as a header or a
+	navigation. The buttons then get a strip of their own and cover nothing.
+-->
+<script type="application/json" id="variation-views">
+{
+	"title": "Group Boost",
+	"original": "",
+	"buttons": "above",
+	"views": [
+		{
+			"id": "01",
+			"name": "Rail and grid",
+			"note": "Dark screens with a fixed left rail, a blue square menu block, oversized type and hairline grid lines that draw in on load.",
+			"path": "01.html"
+		},
+		{
+			"id": "02",
+			"name": "Pale pills",
+			"note": "Light gray screens built around big pill buttons whose circular badge swaps its icon on hover, with a giant cropped wordmark.",
+			"path": "02.html"
+		},
+		{
+			"id": "03",
+			"name": "Morph dock",
+			"note": "Near-black screens with a floating bottom bar that morphs into a pale rounded menu panel over a dimmed screen.",
+			"path": "03.html"
+		},
+		{
+			"id": "04",
+			"name": "Outline split",
+			"note": "Black header band with outlined oversized numbers that fill letter by letter as the screen scrolls, over a white list.",
+			"path": "04.html"
+		},
+		{
+			"id": "05",
+			"name": "Index sheet",
+			"note": "White editorial sheet with hairline rules, big tabular ranks, pale gray cards and icon buttons that fill from the pointer.",
+			"path": "05.html"
+		}
+	]
+}
+</script>
+<style>
+	:root {
+		--switcher-surface: rgba(255, 255, 255, 0.78);
+		--switcher-border: rgba(0, 0, 0, 0.12);
+		--switcher-text: #6f6e68;
+		--switcher-active-surface: #20211e;
+		--switcher-active-text: #ffffff;
+		--stage: #ecebe6;
+	}
+	@media (prefers-color-scheme: dark) {
+		:root {
+			--switcher-surface: rgba(28, 28, 26, 0.78);
+			--switcher-border: rgba(255, 255, 255, 0.16);
+			--switcher-text: #a3a29b;
+			--switcher-active-surface: #f4f3ee;
+			--switcher-active-text: #171814;
+			--stage: #131312;
+		}
+	}
+	* { box-sizing: border-box; }
+	html, body { height: 100%; margin: 0; background: var(--stage); }
+	body { font: 12px/1.3 system-ui, -apple-system, "Segoe UI", sans-serif; overflow: hidden; }
+
+	#view { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
+	[data-width="phone"] #view { left: 50%; width: 390px; max-width: 100%; transform: translateX(-50%); outline: 1px solid var(--switcher-border); }
+	[data-buttons="above"]:not([data-controls="hidden"]) #view { top: 64px; height: calc(100% - 64px); }
+
+	#bar { position: fixed; z-index: 10; top: 18px; left: 18px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: calc(100vw - 36px); pointer-events: none; }
+	#switcher, #caption, #show { border: 1px solid var(--switcher-border); background: var(--switcher-surface); color: var(--switcher-text); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); pointer-events: auto; }
+	#switcher { display: flex; align-items: center; gap: 5px; max-width: 100%; padding: 5px; border-radius: 999px; overflow-x: auto; scrollbar-width: none; }
+	#switcher::-webkit-scrollbar { display: none; }
+	#switcher > * { flex: none; }
+	#numbers { display: flex; gap: 5px; }
+	#switcher button, #switcher a { display: grid; place-items: center; min-width: 27px; height: 27px; padding: 0 6px; border: 0; border-radius: 999px; background: transparent; color: inherit; font: inherit; font-size: 11px; font-variant-numeric: tabular-nums; text-decoration: none; cursor: pointer; }
+	#switcher button:hover, #switcher a:hover { color: var(--switcher-active-surface); }
+	#switcher button[aria-pressed="true"] { background: var(--switcher-active-surface); color: var(--switcher-active-text); }
+	#switcher :focus-visible, #show:focus-visible { outline: 2px solid var(--switcher-active-surface); outline-offset: 1px; }
+	#switcher svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+	.divider { width: 1px; height: 15px; background: var(--switcher-border); }
+
+	#caption { max-width: min(560px, calc(100vw - 36px)); margin: 0; padding: 7px 12px; border-radius: 999px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; opacity: 0; transition: opacity 0.3s; pointer-events: none; }
+	#caption b { color: var(--switcher-active-surface); font-weight: 600; }
+	#bar[data-caption="visible"] #caption, #bar:hover #caption, #bar:focus-within #caption { opacity: 1; }
+
+	#show { position: fixed; z-index: 10; top: 18px; left: 18px; width: 14px; height: 14px; padding: 0; border-radius: 50%; cursor: pointer; }
+	[data-controls="hidden"] #bar { display: none; }
+	html:not([data-controls="hidden"]) #show { display: none; }
+</style>
+</head>
+<body>
+<iframe id="view" title="Selected view"></iframe>
+
+<div id="bar">
+	<nav id="switcher" aria-label="Variations">
+		<div id="numbers"></div>
+		<span class="divider"></span>
+		<button id="replay" type="button" title="Replay (R)" aria-label="Replay this view">
+			<svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"/><path d="M13.5 2.5v3h-3"/></svg>
+		</button>
+		<button id="phone" type="button" aria-pressed="false" title="Phone width (P)" aria-label="Show at phone width">
+			<svg viewBox="0 0 16 16"><rect x="4.5" y="1.5" width="7" height="13" rx="1.5"/><path d="M7.2 12.3h1.6"/></svg>
+		</button>
+		<a id="alone" target="_blank" rel="noreferrer" title="Open this view alone" aria-label="Open this view alone">
+			<svg viewBox="0 0 16 16"><path d="M6 3H3v10h10v-3"/><path d="M9 2.5h4.5V7"/><path d="M13.5 2.5 7.5 8.5"/></svg>
+		</a>
+		<a id="original" target="_blank" rel="noreferrer" title="Open the original on Details">Original</a>
+		<button id="hide" type="button" title="Hide these buttons (H)" aria-label="Hide these buttons">
+			<svg viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg>
+		</button>
+	</nav>
+	<p id="caption" aria-live="polite"></p>
+</div>
+<button id="show" type="button" title="Show the variation buttons (H)" aria-label="Show the variation buttons"></button>
+
+<script>
+	const viewFrame = document.querySelector("#view");
+	const bar = document.querySelector("#bar");
+	const numbers = document.querySelector("#numbers");
+	const caption = document.querySelector("#caption");
+	const aloneLink = document.querySelector("#alone");
+	const originalLink = document.querySelector("#original");
+	const phoneButton = document.querySelector("#phone");
+
+	const SECONDS_THE_CAPTION_STAYS = 4;
+	let comparison = { title: "", original: "", views: [] };
+	let selectedView = null;
+	let captionTimer = 0;
+
+	try {
+		comparison = JSON.parse(document.querySelector("#variation-views").textContent);
+	} catch (error) {
+		caption.textContent = "The list of views in this file is not valid JSON: " + error.message;
+		bar.dataset.caption = "visible";
+	}
+
+	const views = comparison.views || [];
+	if (comparison.buttons === "above") document.documentElement.dataset.buttons = "above";
+	const buttonLabel = (view) => (view.id === "reference" ? "Ref" : String(Number(view.id) || view.id));
+	const viewForDigit = (digit) => views.find((view) => (digit === 0 ? view.id === "reference" : Number(view.id) === digit));
+
+	function showCaptionForAMoment() {
+		bar.dataset.caption = "visible";
+		clearTimeout(captionTimer);
+		captionTimer = setTimeout(() => delete bar.dataset.caption, SECONDS_THE_CAPTION_STAYS * 1000);
+	}
+
+	function selectView(view, rememberInAddress = true) {
+		if (!view) return;
+		selectedView = view;
+		for (const button of numbers.children) button.setAttribute("aria-pressed", String(button.dataset.viewId === view.id));
+		caption.replaceChildren(Object.assign(document.createElement("b"), { textContent: view.name || view.id }), view.note ? " · " + view.note : "");
+		aloneLink.href = view.path;
+		viewFrame.title = view.name || view.id;
+		viewFrame.src = view.path;
+		if (rememberInAddress) history.replaceState(null, "", "#" + view.id);
+		showCaptionForAMoment();
+	}
+
+	function selectNeighbor(step) {
+		const index = views.indexOf(selectedView);
+		selectView(views[(index + step + views.length) % views.length]);
+	}
+
+	function replayView() {
+		if (selectedView) viewFrame.src = selectedView.path;
+	}
+
+	function togglePhoneWidth() {
+		const isPhone = document.documentElement.dataset.width === "phone";
+		if (isPhone) delete document.documentElement.dataset.width;
+		else document.documentElement.dataset.width = "phone";
+		phoneButton.setAttribute("aria-pressed", String(!isPhone));
+	}
+
+	function toggleControls() {
+		const isHidden = document.documentElement.dataset.controls === "hidden";
+		if (isHidden) delete document.documentElement.dataset.controls;
+		else document.documentElement.dataset.controls = "hidden";
+	}
+
+	// A view runs in its own frame, so its elements are not instances of this
+	// page's Element. The element itself is asked instead.
+	function isTypingInAField(event) {
+		const element = event.target;
+		if (!element || typeof element.closest !== "function") return false;
+		return Boolean(element.closest("input, textarea, select")) || element.isContentEditable === true;
+	}
+
+	function shouldLeaveKeyAlone(event) {
+		return event.metaKey || event.ctrlKey || event.altKey || isTypingInAField(event);
+	}
+
+	function handleShortcut(event) {
+		if (shouldLeaveKeyAlone(event)) return;
+		if (/^[0-9]$/.test(event.key)) selectView(viewForDigit(Number(event.key)));
+		else if (event.key === "r" || event.key === "R") replayView();
+		else if (event.key === "p" || event.key === "P") togglePhoneWidth();
+		else if (event.key === "h" || event.key === "H") toggleControls();
+	}
+
+	// The arrow keys switch from this page only: inside a view they scroll the view.
+	function handleArrowKey(event) {
+		if (shouldLeaveKeyAlone(event)) return;
+		if (event.key === "ArrowRight") selectNeighbor(1);
+		if (event.key === "ArrowLeft") selectNeighbor(-1);
+	}
+
+	for (const view of views) {
+		const button = document.createElement("button");
+		button.type = "button";
+		button.textContent = buttonLabel(view);
+		button.title = view.name || view.id;
+		button.dataset.viewId = view.id;
+		button.setAttribute("aria-pressed", "false");
+		button.addEventListener("click", () => selectView(view));
+		numbers.append(button);
+	}
+
+	document.title = (comparison.title ? comparison.title + " · " : "") + "Variations";
+	if (comparison.original) originalLink.href = comparison.original;
+	else originalLink.remove();
+
+	document.querySelector("#replay").addEventListener("click", replayView);
+	phoneButton.addEventListener("click", togglePhoneWidth);
+	document.querySelector("#hide").addEventListener("click", toggleControls);
+	document.querySelector("#show").addEventListener("click", toggleControls);
+
+	window.addEventListener("keydown", (event) => {
+		handleShortcut(event);
+		handleArrowKey(event);
+	});
+	// The same shortcuts while the pointer is inside a view. A browser refuses this
+	// for files opened without a server, where the buttons still work.
+	viewFrame.addEventListener("load", () => {
+		try {
+			viewFrame.contentWindow.addEventListener("keydown", handleShortcut);
+		} catch (error) {}
+	});
+	window.addEventListener("hashchange", () => {
+		const view = views.find((candidate) => candidate.id === location.hash.slice(1));
+		if (view && view !== selectedView) selectView(view, false);
+	});
+
+	selectView(views.find((view) => view.id === location.hash.slice(1)) || views[0], false);
+</script>
+</body>
+</html>

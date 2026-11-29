@@ -1,0 +1,42 @@
+/* 02 Pale pills: pale gray screens, near-black type, pill controls everywhere.
+   The pill buttons carry SOHub's scale and icon conveyor. */
+:root {
+	--bg: #eff1f2;
+	--page: #e3e6e8;
+	--fg: #0c1016;
+	--muted: #6e7479;
+	--line: #d6dbde;
+	--card: #ffffff;
+	--font: "Inter Tight", system-ui, sans-serif;
+	--r: 28px;
+}
+.phone { box-shadow: 0 0 0 1px #d0d5d8, 0 30px 60px -30px rgba(12,16,22,.25); }
+.giant { display: block; position: absolute; top: 28px; left: -10px; font-size: 186px; line-height: .8; letter-spacing: -0.075em; font-weight: 500; color: var(--fg); white-space: nowrap; }
+.scr-signin .brand { margin-top: 170px; }
+.hero { font-size: 40px; }
+.mark { border-radius: 50%; background: var(--fg); }
+.mark .i { color: var(--blue); }
+.ibtn { border-radius: 50%; background: #fff; }
+.hd { padding: 4px 16px; }
+.hd-feed { padding: 4px 16px 4px 20px; }
+.switch { background: #fff; padding: 8px 14px; border-radius: 999px; font-size: 15px; }
+.code span { border-radius: 999px; background: #fff; border: 0; }
+.seg { background: #dfe3e5; border-radius: 999px; }
+.seg button { border-radius: 999px; }
+.seg button.on { background: var(--fg); color: #fff; }
+.field, .invite { border-radius: 999px; background: #fff; padding-left: 20px; }
+.field { padding-right: 20px; }
+.stats div, .you-card div { border-radius: 22px; background: #fff; border: 0; }
+.gc-mark { border-radius: 50%; }
+.pill-blue { background: var(--fg); }
+.pill-blue .pill-badge { background: var(--blue); }
+.post-todo { box-shadow: inset 0 0 0 1.5px var(--blue); }
+.dots i { border-radius: 999px; width: 10px; height: 10px; }
+.tabs { left: 50%; right: auto; bottom: 22px; transform: translateX(-50%); height: 60px; width: 300px; padding: 0 8px; border-radius: 999px; background: var(--fg); border: 0; }
+.tab { color: #8c939a; flex-direction: row; gap: 6px; padding: 10px 14px; border-radius: 999px; font-size: 13px; }
+.tab span { display: none; }
+.tab.on { background: #fff; color: var(--fg); }
+.tab.on span { display: inline; }
+.tab.on .i { color: var(--fg); }
+.rows li { border-bottom-color: #e2e6e8; }
+.table li.me { background: #fff; border-radius: 999px; border: 0; padding: 0 6px; margin: 4px -6px; }

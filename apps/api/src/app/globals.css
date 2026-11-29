@@ -1,0 +1,23 @@
+:root {
+  --bg: #000;
+  --fg: #fff;
+  --muted: #8b8f94;
+  --line: #2f3336;
+  --blue: #1da1f2;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--fg); }
+body { font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Inter", "Helvetica Neue", sans-serif; -webkit-font-smoothing: antialiased; }
+a { color: inherit; }
+main { min-height: 100vh; display: grid; align-content: center; padding: 48px 24px; max-width: 720px; margin: 0 auto; }
+h1 { font-size: clamp(48px, 10vw, 96px); line-height: 0.95; letter-spacing: -0.04em; margin: 0 0 24px; font-weight: 600; }
+p { color: var(--muted); margin: 0 0 16px; max-width: 46ch; }
+.mark { display: inline-block; width: 14px; height: 14px; background: var(--blue); margin-right: 10px; vertical-align: middle; }
+.row { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 24px; }
+.pill { display: inline-flex; align-items: center; gap: 12px; height: 52px; padding: 0 8px 0 24px; border-radius: 999px; text-decoration: none; font-weight: 600; }
+.pill .badge { width: 36px; height: 36px; border-radius: 999px; display: grid; place-items: center; }
+.pill.primary { background: var(--fg); color: #000; }
+.pill.primary .badge { background: #000; color: #fff; }
+.pill.ghost { border: 1px solid var(--line); color: var(--fg); }
+.pill.ghost .badge { background: #16181c; }
+code { font: 600 28px/1 ui-monospace, "SF Mono", monospace; letter-spacing: 0.08em; color: var(--fg); }
