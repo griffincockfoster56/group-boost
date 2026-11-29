@@ -27,6 +27,8 @@ export async function runTick(db: Db, now = new Date()): Promise<TickReport> {
     .where(
       and(
         isNull(groups.pausedReason),
+        // Demo groups stop being polled after a day so abandoned demos don't run forever.
+        sql`not (${groups.settings} ? 'demoMembers' and ${groups.createdAt} < ${now.toISOString()}::timestamptz - interval '1 day')`,
         or(isNull(groups.leaseUntil), lt(groups.leaseUntil, now)),
         or(isNull(groups.lastPolledAt), sql`${groups.lastPolledAt} <= ${now.toISOString()}::timestamptz - make_interval(secs => ${groups.pollIntervalSec} - 0.5)`),
       ),

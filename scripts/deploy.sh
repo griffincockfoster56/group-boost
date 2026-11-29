@@ -21,7 +21,7 @@ set_env() { # name value
 
 echo "2/6 Database (Neon free plan via the Vercel Marketplace)"
 if ! has_env DATABASE_URL; then
-  vercel integration add neon --plan free --name group-boost-db -m region=iad1 --no-env-pull --scope "$SCOPE" \
+  vercel integration add neon --plan free_v3 --name group-boost-db -m region=iad1 --no-env-pull --scope "$SCOPE" \
     || vercel integration add neon --name group-boost-db --no-env-pull --scope "$SCOPE"
 fi
 
