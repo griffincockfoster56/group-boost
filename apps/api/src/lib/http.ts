@@ -42,7 +42,8 @@ export function isAllowedReturn(returnTo: string, selfOrigin: string): boolean {
     const u = new URL(returnTo);
     if (u.protocol === "groupboost:") return true;
     if (process.env.NODE_ENV !== "production" && (u.protocol === "exp:" || u.hostname === "localhost")) return true;
-    return u.origin === selfOrigin;
+    const webApp = process.env.APP_WEB_URL ? new URL(process.env.APP_WEB_URL).origin : null;
+    return u.origin === selfOrigin || u.origin === webApp;
   } catch {
     return false;
   }

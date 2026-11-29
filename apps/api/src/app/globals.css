@@ -1,23 +1,26 @@
 :root {
-  --bg: #000;
-  --fg: #fff;
-  --muted: #8b8f94;
-  --line: #2f3336;
+  --bg: #eff1f2;
+  --fg: #0c1016;
+  --muted: #6e7479;
+  --panel: #d9e0e3;
+  --card: #ffffff;
   --blue: #1da1f2;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: var(--fg); }
-body { font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Inter", "Helvetica Neue", sans-serif; -webkit-font-smoothing: antialiased; }
+body { font: 16px/1.5 "Inter Tight", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; -webkit-font-smoothing: antialiased; letter-spacing: -0.01em; }
 a { color: inherit; }
 main { min-height: 100vh; display: grid; align-content: center; padding: 48px 24px; max-width: 720px; margin: 0 auto; }
-h1 { font-size: clamp(48px, 10vw, 96px); line-height: 0.95; letter-spacing: -0.04em; margin: 0 0 24px; font-weight: 600; }
+h1 { font-size: clamp(48px, 11vw, 104px); line-height: 0.92; letter-spacing: -0.05em; margin: 0 0 24px; font-weight: 500; }
 p { color: var(--muted); margin: 0 0 16px; max-width: 46ch; }
-.mark { display: inline-block; width: 14px; height: 14px; background: var(--blue); margin-right: 10px; vertical-align: middle; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 500; margin-bottom: 32px; }
+.mark { width: 30px; height: 30px; border-radius: 50%; background: var(--fg); display: grid; place-items: center; }
 .row { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 24px; }
-.pill { display: inline-flex; align-items: center; gap: 12px; height: 52px; padding: 0 8px 0 24px; border-radius: 999px; text-decoration: none; font-weight: 600; }
-.pill .badge { width: 36px; height: 36px; border-radius: 999px; display: grid; place-items: center; }
-.pill.primary { background: var(--fg); color: #000; }
-.pill.primary .badge { background: #000; color: #fff; }
-.pill.ghost { border: 1px solid var(--line); color: var(--fg); }
-.pill.ghost .badge { background: #16181c; }
-code { font: 600 28px/1 ui-monospace, "SF Mono", monospace; letter-spacing: 0.08em; color: var(--fg); }
+.pill { display: inline-flex; align-items: center; gap: 18px; padding: 5px 5px 5px 24px; border-radius: 999px; text-decoration: none; font-weight: 500; transition: transform .5s cubic-bezier(.22,.68,0,1); }
+.pill:hover { transform: scale(1.05); }
+.pill .badge { width: 44px; height: 44px; border-radius: 999px; display: grid; place-items: center; }
+.pill.primary { background: var(--fg); color: #fff; }
+.pill.primary .badge { background: var(--blue); color: #fff; }
+.pill.ghost { background: var(--panel); color: var(--fg); }
+.pill.ghost .badge { background: #f0f6f8; }
+code { display: inline-block; font: 500 32px/1 ui-monospace, "SF Mono", monospace; letter-spacing: 0.12em; background: var(--card); padding: 18px 24px; border-radius: 999px; }

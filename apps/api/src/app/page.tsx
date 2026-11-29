@@ -1,7 +1,7 @@
 export default function Home() {
   return (
     <main>
-      <div><span className="mark" />Group Boost</div>
+      <div className="brand"><span className="mark"><svg width="16" height="16" viewBox="0 0 24 24" fill="#1da1f2"><path d="M13 3 5 13.5h6L10 21l8-10.5h-6L13 3Z" /></svg></span>Group Boost</div>
       <h1>Your group posts. You show up first.</h1>
       <p>
         An open-source app for boost groups on X. Get a push the moment someone in your group posts, and see who

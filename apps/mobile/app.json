@@ -9,7 +9,7 @@
     "userInterfaceStyle": "light",
     "backgroundColor": "#eff1f2",
     "ios": {
-      "icon": "./assets/expo.icon",
+      "icon": "./assets/images/icon.png",
       "bundleIdentifier": "app.groupboost.ios",
       "supportsTablet": false,
       "infoPlist": {
@@ -22,7 +22,7 @@
     "android": {
       "package": "app.groupboost.android",
       "adaptiveIcon": {
-        "backgroundColor": "#eff1f2",
+        "backgroundColor": "#0c1016",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -30,7 +30,11 @@
     },
     "web": {
       "output": "single",
-      "favicon": "./assets/images/favicon.png"
+      "favicon": "./assets/images/favicon.png",
+      "name": "Group Boost",
+      "shortName": "Group Boost",
+      "themeColor": "#eff1f2",
+      "backgroundColor": "#eff1f2"
     },
     "plugins": [
       "expo-router",

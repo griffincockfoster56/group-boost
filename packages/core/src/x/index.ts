@@ -11,9 +11,14 @@ export { mockUserId } from "./mock";
 
 type Group = typeof groups.$inferSelect;
 
-/** A group uses the mock X when X_API_MODE=mock, or when its client id is literally "mock" (demo groups). */
+/** Demo groups (client id "mock") run on the fake X. Allowed in production only with ALLOW_MOCK_GROUPS=1. */
+export function mockGroupsAllowed(): boolean {
+  return process.env.NODE_ENV !== "production" || process.env.ALLOW_MOCK_GROUPS === "1";
+}
+
+/** A group uses the mock X when X_API_MODE=mock, or when it is a demo group. */
 export function isMockGroup(group: Pick<Group, "xClientId">): boolean {
-  return process.env.X_API_MODE === "mock" || group.xClientId === "mock";
+  return process.env.X_API_MODE === "mock" || (group.xClientId === "mock" && mockGroupsAllowed());
 }
 
 /** X client bound to one group's own credentials. Every call is recorded in api_calls. */
@@ -33,7 +38,7 @@ export function xForGroup(db: Db, group: Group): XApi {
       })
       .catch((err) => console.error("api_calls insert failed", err));
   };
-  if (isMockGroup(group)) return createMockXApi(log);
+  if (isMockGroup(group)) return createMockXApi(log, group.settings.demoMembers);
   return createRealXApi(
     {
       clientId: group.xClientId,

@@ -11,18 +11,22 @@
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "db:generate": "drizzle-kit generate"
+    "db:generate": "drizzle-kit generate",
+    "migrate": "tsx src/migrate-cli.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.1",
     "drizzle-orm": "^0.45.4",
     "postgres": "^3.4.7",
+    "web-push": "^3.6.7",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^22",
+    "@types/web-push": "^3.6.4",
     "drizzle-kit": "^0.31.11",
     "typescript": "^5.9.3",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "tsx": "^4.23.15"
   }
 }

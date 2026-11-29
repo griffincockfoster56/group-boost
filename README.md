@@ -20,6 +20,16 @@ design/      Five clickable design directions for the app (static HTML).
 docs/        Architecture and deployment notes.
 ```
 
+## Try it
+
+- **Demo group:** on the start screen, tap **Try a demo group**. Five simulated members post and boost on their own,
+  so you can see the feed, notifications, post activity and leaderboard without an X developer account. Demo groups
+  run on a simulated X and need `ALLOW_MOCK_GROUPS=1` on the server.
+- **Web app on iPhone:** open the web app in Safari, tap Share, then Add to Home Screen, and open it from the Home
+  Screen. Then tap **Turn on notifications**. iOS only delivers web push to apps on the Home Screen (iOS 16.4+).
+- **Native iOS app:** `cd apps/mobile && npx eas-cli@latest build -p ios` (needs an Expo account and an Apple
+  developer account).
+
 ## Quick start (no X key needed)
 
 Local dev runs against a **mock X** (fake posts and engagement) and an **embedded Postgres** (PGlite in `.data/`).
@@ -85,7 +95,11 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). In short:
 
 ## Deploying
 
-- **API:** Vercel. Set `DATABASE_URL`, `APP_ENCRYPTION_KEY`, `PUBLIC_API_URL`, `CRON_SECRET` and `X_API_MODE=real`.
+- **Everything on Vercel in one command:** `./scripts/deploy.sh` creates a free Neon database through the Vercel
+  Marketplace, generates the secrets (encryption key, cron secret, Web Push keys), runs migrations, deploys the
+  API, and builds and deploys the installable web app. It's safe to re-run.
+- **API:** Vercel. Set `DATABASE_URL`, `APP_ENCRYPTION_KEY`, `PUBLIC_API_URL`, `APP_WEB_URL`, `CRON_SECRET`,
+  `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `X_API_MODE=real`.
 - **Database:** any Postgres. Neon (Vercel Marketplace) is the easiest start; RDS when moving to AWS. Run
   migrations with `MIGRATE_ON_START=1` once, or `drizzle-kit migrate`.
 - **Poller:** a cron can't run more often than once a minute, so sub-minute polling needs one of:

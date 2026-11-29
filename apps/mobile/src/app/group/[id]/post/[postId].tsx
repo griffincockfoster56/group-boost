@@ -5,7 +5,7 @@ import { ENGAGEMENT_ICON, Heart, Quote, Reply, Repost, XLogo } from "@/component
 import { Avatar, Card, Header, IconButton, Notice, Pill, Screen, Section, Stat, T } from "@/components/ui";
 import { api, type EngagementType, type PostDetail } from "@/lib/api";
 import { duration, since, useNow } from "@/lib/format";
-import { openPost } from "@/lib/open";
+import { boostPost, openPost } from "@/lib/open";
 import { useSession } from "@/lib/session";
 import { color, space } from "@/lib/theme";
 
@@ -44,11 +44,17 @@ export default function Post() {
   const missing = post.members.filter((m) => m.firstResponseSec == null);
   const count = (t: EngagementType) => post.members.reduce((n, m) => n + m.engagements.filter((e) => e.type === t && !e.gone).length, 0);
   const mine = post.author?.userId === me?.user.id;
-  const open = () => openPost(post.xPostId, post.url);
+  const demo = !!me?.groups.find((g) => g.id === id)?.demo;
+  const open = () => (demo ? undefined : openPost(post.xPostId, post.url));
+  const boosted = post.members.some((m) => m.userId === me?.user.id && m.firstResponseSec != null);
+  const boost = () =>
+    boostPost({ demo, groupId: id, postId: post.id, xPostId: post.xPostId, url: post.url, token })
+      .then(() => demo && load())
+      .catch((e) => setError((e as Error).message));
 
   return (
     <Screen>
-      <Header title="Post activity" right={<IconButton onPress={open}><XLogo size={15} color={color.text} /></IconButton>} />
+      <Header title="Post activity" right={demo ? undefined : <IconButton onPress={open}><XLogo size={15} color={color.text} /></IconButton>} />
       <Card style={{ flexDirection: "row", gap: 10 }}>
         <Avatar handle={post.author?.handle} />
         <View style={{ flex: 1, gap: 4 }}>
@@ -62,7 +68,12 @@ export default function Post() {
         <Stat value={String(count("reply"))} label="Replies" Icon={Reply} />
         <Stat value={String(count("quote"))} label="Quotes" Icon={Quote} />
       </View>
-      {mine ? null : <Pill variant="blue" label="Open in X" Icon={XLogo} onPress={open} />}
+      {mine || (demo && boosted) ? null : demo ? (
+        <Pill variant="blue" label="Boost" onPress={boost} />
+      ) : (
+        <Pill variant="blue" label="Open in X" Icon={XLogo} onPress={boost} />
+      )}
+      {error ? <Notice tone="danger">{error}</Notice> : null}
 
       <Section title="Engaged" aside={`${showed.length} of ${post.members.length}`}>
         {showed.length === 0 ? <T v="small" muted>Nobody yet.</T> : null}

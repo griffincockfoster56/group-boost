@@ -16,11 +16,11 @@ export async function GET(req: Request) {
   const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
   return new Response(
     `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Mock sign in</title>
-<style>body{font:16px -apple-system,system-ui,sans-serif;background:#000;color:#fff;display:grid;place-items:center;min-height:100vh;margin:0}
-form{width:min(320px,90vw)}p{color:#8b8f94}input,button{width:100%;box-sizing:border-box;font:inherit;padding:14px 16px;border-radius:999px;border:1px solid #2f3336;background:#0b0b0b;color:#fff;margin-top:10px}
-button{background:#1DA1F2;border:0;font-weight:600}</style>
-<form><h1>Mock X</h1><p>Development only. Sign in as any handle.</p>
+<title>Demo sign in</title>
+<style>body{font:16px -apple-system,system-ui,sans-serif;background:#eff1f2;color:#0c1016;display:grid;place-items:center;min-height:100vh;margin:0}
+form{width:min(320px,90vw)}p{color:#6e7479}h1{font-weight:500;letter-spacing:-.03em}input,button{width:100%;box-sizing:border-box;font:inherit;padding:14px 16px;border-radius:999px;border:0;background:#fff;color:#0c1016;margin-top:10px}
+button{background:#0c1016;color:#fff;border:0;font-weight:500;cursor:pointer}</style>
+<form><h1>Demo sign in</h1><p>This group runs on a simulated X. Pick any handle to sign in as.</p>
 <input type="hidden" name="state" value="${esc(state)}"><input type="hidden" name="redirect_uri" value="${esc(redirectUri)}">
 <input name="handle" placeholder="@handle" autofocus autocapitalize="none" required><button>Continue</button></form>`,
     { headers: { "content-type": "text/html; charset=utf-8" } },

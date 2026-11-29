@@ -2,11 +2,12 @@ import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useState } from "react";
 import { Pressable, View } from "react-native";
 import { GroupHeader, TAB_CLEARANCE, TabBar } from "@/components/group-nav";
+import { NotifyCard } from "@/components/notify-card";
 import { Bell, Check } from "@/components/icons";
 import { Avatar, Card, Dots, IconButton, Notice, Pill, Screen, T } from "@/components/ui";
 import { api, type FeedPost } from "@/lib/api";
 import { since, useNow } from "@/lib/format";
-import { openPost } from "@/lib/open";
+import { boostPost } from "@/lib/open";
 import { registerForPush } from "@/lib/push";
 import { useSession } from "@/lib/session";
 import { color, space } from "@/lib/theme";
@@ -18,7 +19,7 @@ function clock(iso: string, now: number) {
   return s < 3600 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : since(iso, now);
 }
 
-function Post({ post, groupId, now }: { post: FeedPost; groupId: string; now: number }) {
+function Post({ post, groupId, now, onBoost }: { post: FeedPost; groupId: string; now: number; onBoost: (p: FeedPost) => void }) {
   const todo = !post.mine && post.myEngagement.length === 0;
   return (
     <Pressable onPress={() => router.push(`/group/${groupId}/post/${post.id}`)}>
@@ -37,7 +38,7 @@ function Post({ post, groupId, now }: { post: FeedPost; groupId: string; now: nu
         </View>
         {todo ? (
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-            <Pill compact variant="blue" label="Boost" onPress={() => openPost(post.xPostId, post.url)} />
+            <Pill compact variant="blue" label="Boost" onPress={() => onBoost(post)} />
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
               <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: color.blue }} />
               <T v="tiny" muted style={{ fontVariant: ["tabular-nums"], fontSize: 12 }}>{clock(post.postedAt, now)} since posted</T>
@@ -79,13 +80,28 @@ export default function Feed() {
     }, [load]),
   );
 
+  const { me } = useSession();
+  const demo = !!me?.groups.find((g) => g.id === id)?.demo;
+  const boost = (p: FeedPost) =>
+    boostPost({ demo, groupId: id, postId: p.id, xPostId: p.xPostId, url: p.url, token })
+      .then(() => demo && load())
+      .catch((e) => setError((e as Error).message));
+
   const waiting = posts?.filter((p) => !p.mine && p.myEngagement.length === 0).length ?? 0;
   const bell = (
     <IconButton
       onPress={() =>
         token &&
         registerForPush(token).then((r) =>
-          setPushNote(r === "registered" ? "Notifications are on." : r === "denied" ? "Notifications are off. Turn them on in iOS Settings." : "Notifications need the iPhone app."),
+          setPushNote(
+            r === "registered"
+              ? "Notifications are on."
+              : r === "denied"
+                ? "Notifications are off. Turn them on in Settings."
+                : r === "needs-install"
+                  ? "Add Group Boost to your Home Screen first."
+                  : "This browser can't receive notifications.",
+          ),
         )
       }
     >
@@ -96,9 +112,16 @@ export default function Feed() {
   return (
     <Screen bottomInset={TAB_CLEARANCE} footer={<TabBar groupId={id} active="feed" />}>
       <GroupHeader groupId={id} right={bell} />
+      {demo ? (
+        <Card style={{ backgroundColor: "#d9e0e3" }}>
+          <T v="smallMedium">This is a demo group</T>
+          <T v="small" muted>Five simulated members post and boost on their own. Tap Boost to record yours. Start a real group from the menu up top when you have an X developer app.</T>
+        </Card>
+      ) : null}
       <T v="body" muted style={{ fontSize: 14 }}>
         {posts == null ? " " : waiting ? `${waiting === 1 ? "One post is" : `${waiting} posts are`} waiting on you.` : "You're all caught up."}
       </T>
+      <NotifyCard />
       {pushNote ? <Notice tone="blue">{pushNote}</Notice> : null}
       {error ? <Notice tone="danger">{error}</Notice> : null}
       {posts && posts.length === 0 ? (
@@ -108,7 +131,7 @@ export default function Feed() {
         </Card>
       ) : null}
       <View style={{ gap: space.md }}>
-        {posts?.map((p) => <Post key={p.id} post={p} groupId={id} now={now} />)}
+        {posts?.map((p) => <Post key={p.id} post={p} groupId={id} now={now} onBoost={boost} />)}
       </View>
     </Screen>
   );

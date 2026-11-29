@@ -28,7 +28,7 @@ export async function runTick(db: Db, now = new Date()): Promise<TickReport> {
       and(
         isNull(groups.pausedReason),
         or(isNull(groups.leaseUntil), lt(groups.leaseUntil, now)),
-        or(isNull(groups.lastPolledAt), sql`${groups.lastPolledAt} <= ${now}::timestamptz - make_interval(secs => ${groups.pollIntervalSec} - 0.5)`),
+        or(isNull(groups.lastPolledAt), sql`${groups.lastPolledAt} <= ${now.toISOString()}::timestamptz - make_interval(secs => ${groups.pollIntervalSec} - 0.5)`),
       ),
     )
     .returning();
@@ -112,13 +112,11 @@ async function discoverPosts(db: Db, x: XApi, group: Group, members: Member[], n
 async function notifyNewPost(db: Db, group: Group, post: typeof posts.$inferSelect, author: Member, members: Member[]) {
   const recipients = members.filter((m) => m.userId !== author.userId).map((m) => m.userId);
   if (!recipients.length) return;
-  const tokens = await db
-    .select({ userId: devices.userId, pushToken: devices.pushToken })
-    .from(devices)
-    .where(and(inArray(devices.userId, recipients), isNull(devices.disabledAt)));
+  const tokens = await devicesFor(db, recipients);
   const results = await sendPush(
     tokens.map((t) => ({
       to: t.pushToken,
+      platform: t.platform,
       title: `@${author.handle} just posted`,
       body: post.text.length > 140 ? `${post.text.slice(0, 137)}...` : post.text,
       data: {
@@ -129,15 +127,80 @@ async function notifyNewPost(db: Db, group: Group, post: typeof posts.$inferSele
       },
     })),
   );
+  await recordPushResults(db, group.id, post.id, tokens, results);
+  await db.update(posts).set({ notifiedAt: new Date() }).where(eq(posts.id, post.id));
+}
+
+function devicesFor(db: Db, userIds: string[]) {
+  return db
+    .select({ userId: devices.userId, pushToken: devices.pushToken, platform: devices.platform })
+    .from(devices)
+    .where(and(inArray(devices.userId, userIds), isNull(devices.disabledAt)));
+}
+
+async function recordPushResults(
+  db: Db,
+  groupId: string,
+  postId: string,
+  tokens: { userId: string; pushToken: string }[],
+  results: Awaited<ReturnType<typeof sendPush>>,
+) {
   const tokenUser = new Map(tokens.map((t) => [t.pushToken, t.userId]));
   if (results.length) {
     await db.insert(notifications).values(
-      results.map((r) => ({ groupId: group.id, postId: post.id, userId: tokenUser.get(r.to)!, status: r.ok ? "sent" : "failed", detail: r.detail })),
+      results.map((r) => ({ groupId, postId, userId: tokenUser.get(r.to)!, status: r.ok ? "sent" : "failed", detail: r.detail })),
     );
   }
   const gone = results.filter((r) => r.deviceGone).map((r) => r.to);
   if (gone.length) await db.update(devices).set({ disabledAt: new Date() }).where(inArray(devices.pushToken, gone));
-  await db.update(posts).set({ notifiedAt: new Date() }).where(eq(posts.id, post.id));
+}
+
+const SUMMARY_AFTER_MS = 15 * 60 * 1000;
+
+/**
+ * Tells the author who showed up: as soon as everyone has boosted, or 15 minutes
+ * after posting, whichever comes first. Sent once per post.
+ */
+async function maybeSendSummary(db: Db, group: Group, post: typeof posts.$inferSelect, members: Member[], now: Date) {
+  if (post.summaryNotifiedAt) return;
+  const author = members.find((m) => m.userId === post.authorUserId);
+  if (!author) return;
+  const eligible = members.filter((m) => m.userId !== author.userId && m.joinedAt <= post.postedAt);
+  if (!eligible.length) return;
+  const engs = await db
+    .select({ userId: engagements.userId, latencySec: engagements.latencySec })
+    .from(engagements)
+    .where(and(eq(engagements.postId, post.id), isNull(engagements.goneAt)));
+  const first = new Map<string, number>();
+  for (const e of engs) first.set(e.userId, Math.min(first.get(e.userId) ?? Infinity, e.latencySec));
+  const everyone = eligible.every((m) => first.has(m.userId));
+  if (!everyone && now.getTime() - post.postedAt.getTime() < SUMMARY_AFTER_MS) return;
+
+  // Claim it first so two pollers never both send.
+  const [claimed] = await db
+    .update(posts)
+    .set({ summaryNotifiedAt: now })
+    .where(and(eq(posts.id, post.id), isNull(posts.summaryNotifiedAt)))
+    .returning({ id: posts.id });
+  if (!claimed) return;
+
+  const byId = new Map(members.map((m) => [m.userId, m]));
+  const fastest = [...first.entries()].sort((a, b) => a[1] - b[1])[0];
+  const fmt = (s: number) => (s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s`);
+  const body =
+    `${first.size} of ${eligible.length} boosted your post` +
+    (fastest ? `. Fastest: @${byId.get(fastest[0])?.handle} in ${fmt(fastest[1])}.` : ".");
+  const tokens = await devicesFor(db, [author.userId]);
+  const results = await sendPush(
+    tokens.map((t) => ({
+      to: t.pushToken,
+      platform: t.platform,
+      title: everyone ? "Everyone showed up" : "Your boost report",
+      body,
+      data: { groupId: group.id, postId: post.id, kind: "summary" },
+    })),
+  );
+  await recordPushResults(db, group.id, post.id, tokens, results);
 }
 
 /** Returns a valid access token for the member, refreshing through the group's X app if needed. */
@@ -249,10 +312,14 @@ async function collectEngagement(db: Db, x: XApi, group: Group, members: Member[
             eq(engagements.postId, post.id),
             eq(engagements.type, type),
             isNull(engagements.goneAt),
+            // Rows with an exact time came from somewhere other than this list (demo boosts); leave them.
+            isNull(engagements.occurredAt),
             present.length ? sql`${engagements.userId} not in (${sql.join(present.map((p) => sql`${p}`), sql`, `)})` : sql`true`,
           ),
         );
     }
+
+    await maybeSendSummary(db, group, post, members, now).catch((err) => console.warn("summary push failed", err));
 
     const ageSec = (now.getTime() - postedMs) / 1000;
     const delay = nextCheckDelaySec(ageSec, group.pollIntervalSec);

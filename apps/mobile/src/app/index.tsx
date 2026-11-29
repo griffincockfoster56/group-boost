@@ -1,7 +1,10 @@
 import { Redirect, router } from "expo-router";
+import { useState } from "react";
 import { ActivityIndicator, Pressable, View } from "react-native";
 import { ArrowRight, Bolt } from "@/components/icons";
-import { Card, Giant, Pill, Screen, T } from "@/components/ui";
+import { Card, Giant, Notice, Pill, Screen, T } from "@/components/ui";
+import { api } from "@/lib/api";
+import { signInWithX } from "@/lib/signin";
 import { useSession } from "@/lib/session";
 import { color, space } from "@/lib/theme";
 
@@ -16,8 +19,33 @@ function Brand() {
   );
 }
 
+/** Demo group on the fake X: five simulated members post and boost so you can try everything. */
+function useDemo() {
+  const { setToken } = useSession();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const start = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const { setupToken } = await api<{ setupToken: string }>("/api/demo", { method: "POST", body: {} });
+      const res = await signInWithX({ setup: setupToken });
+      if (res) {
+        await setToken(res.session);
+        router.replace(`/group/${res.groupId}`);
+      }
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { start, busy, error };
+}
+
 export default function Home() {
   const { ready, me } = useSession();
+  const demo = useDemo();
   if (!ready) {
     return (
       <View style={{ flex: 1, backgroundColor: color.bg, alignItems: "center", justifyContent: "center" }}>
@@ -66,7 +94,9 @@ export default function Home() {
         <View style={{ gap: space.sm, marginTop: space.sm }}>
           <Pill variant="blue" label="Join with a code" onPress={() => router.push("/join")} />
           <Pill variant="light" label="Start a group" onPress={() => router.push("/create")} />
+          <Pill variant="light" compact label="Try a demo group" busy={demo.busy} onPress={demo.start} />
         </View>
+        {demo.error ? <Notice tone="danger">{demo.error}</Notice> : null}
         <T v="tiny" muted style={{ fontSize: 12, lineHeight: 18 }}>
           Group Boost reads your posts and who engaged with them. It never posts, likes or replies for you.
         </T>

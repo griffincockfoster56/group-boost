@@ -25,7 +25,7 @@ export async function api<T>(path: string, opts: { token?: string | null; method
 
 // ---- Response shapes (mirror packages/core/src/service.ts) ----
 
-export type Group = { id: string; name: string; inviteCode: string; memberCount: number; pollIntervalSec: number; role: "admin" | "member" };
+export type Group = { id: string; name: string; inviteCode: string; memberCount: number; pollIntervalSec: number; role: "admin" | "member"; demo?: boolean };
 export type Me = { user: { id: string; handle: string; name: string | null; avatarUrl: string | null }; groups: Group[] };
 export type EngagementType = "like" | "repost" | "reply" | "quote";
 

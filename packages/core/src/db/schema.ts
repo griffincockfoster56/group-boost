@@ -23,6 +23,8 @@ export type GroupSettings = {
   includeReplies: boolean;
   /** Keep raw X API responses for this many days (0 = metadata only). */
   rawRetentionDays: number;
+  /** Demo group on the simulated X: lists the handles that post and boost on their own. */
+  demoMembers?: string[];
 };
 
 export const DEFAULT_SETTINGS: GroupSettings = {
@@ -117,6 +119,8 @@ export const posts = pgTable(
     postedAt: ts("posted_at").notNull(),
     discoveredAt: ts("discovered_at").notNull().defaultNow(),
     notifiedAt: ts("notified_at"),
+    /** When the author got their "who showed up" summary push. */
+    summaryNotifiedAt: ts("summary_notified_at"),
     lastCheckedAt: ts("last_checked_at"),
     nextCheckAt: ts("next_check_at"),
     checkCount: integer("check_count").notNull().default(0),

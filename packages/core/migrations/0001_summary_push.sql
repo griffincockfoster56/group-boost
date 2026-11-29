@@ -1,0 +1,1 @@
+ALTER TABLE "posts" ADD COLUMN "summary_notified_at" timestamp with time zone;

@@ -53,3 +53,55 @@ describe("end to end with mock X", () => {
     expect(board.rows[0].score).toBeGreaterThan(0);
   });
 });
+
+describe("demo groups and boost reports", () => {
+  it("seeds simulated members, and tells authors who showed up", async () => {
+    process.env.MOCK_POST_EVERY_SEC = "0.001";
+    process.env.PUSH_MODE = "log";
+    const { createDemoGroup, registerDevice } = await import("../src/service");
+    const { schema } = await import("../src/db/client");
+    const db = await createMemoryDb();
+    const { group, setupToken } = await createDemoGroup(db);
+    const me = await signIn(db, "tester", { setupToken });
+    const settings = await groupSettings(db, group.id, (await userForSession(db, me.sessionToken)).id);
+    expect(settings.members).toHaveLength(6);
+    for (const u of await db.select().from(schema.users)) await registerDevice(db, u.id, `ExponentPushToken[${u.handle}]`, "ios");
+
+    for (let i = 0; i < 50; i++) {
+      vi.setSystemTime(new Date(Date.now() + 30_000));
+      await runTick(db, new Date());
+    }
+    const posts = await db.select().from(schema.posts);
+    expect(posts.length).toBeGreaterThan(3);
+    expect(posts.some((p) => p.summaryNotifiedAt)).toBe(true);
+    const sent = await db.select().from(schema.notifications);
+    expect(sent.length).toBeGreaterThan(posts.length);
+  });
+});
+
+describe("demo boost", () => {
+  it("records your boost, keeps it, and the simulator never acts for you", async () => {
+    process.env.MOCK_POST_EVERY_SEC = "0.001";
+    process.env.PUSH_MODE = "log";
+    const { createDemoGroup, demoBoost, feed } = await import("../src/service");
+    const db = await createMemoryDb();
+    const { group, setupToken } = await createDemoGroup(db);
+    const me = await userForSession(db, (await signIn(db, "nightowl", { setupToken })).sessionToken);
+    for (let i = 0; i < 6; i++) {
+      vi.setSystemTime(new Date(Date.now() + 30_000));
+      await runTick(db, new Date());
+    }
+    let posts = await feed(db, group.id, me.id);
+    expect(posts.length).toBeGreaterThan(0);
+    expect(posts.every((p) => !p.mine && p.myEngagement.length === 0)).toBe(true);
+    await demoBoost(db, group.id, posts[0].id, me.id);
+    for (let i = 0; i < 6; i++) {
+      vi.setSystemTime(new Date(Date.now() + 30_000));
+      await runTick(db, new Date());
+    }
+    posts = await feed(db, group.id, me.id);
+    const boosted = posts.find((p) => p.myEngagement.length > 0);
+    expect(boosted?.myEngagement.sort()).toEqual(["like", "repost"]);
+    expect(posts.filter((p) => p.myEngagement.length > 0)).toHaveLength(1);
+  });
+});

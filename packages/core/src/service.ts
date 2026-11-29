@@ -18,7 +18,7 @@ import {
   type GroupSettings,
 } from "./db/schema";
 import { computeScores, estimateMonthlyRequests } from "./scoring";
-import { xForGroup } from "./x";
+import { mockGroupsAllowed, mockUserId, xForGroup } from "./x";
 
 export class HttpError extends Error {
   constructor(
@@ -43,6 +43,7 @@ export const createGroupInput = z.object({
 
 /** Creates a group and returns a one-time setup token; whoever signs in with it becomes admin. */
 export async function createGroup(db: Db, input: z.infer<typeof createGroupInput>) {
+  if (input.xClientId === "mock" && !mockGroupsAllowed()) throw new HttpError(400, "Demo groups are turned off on this server");
   const setupToken = randomToken();
   const [group] = await db
     .insert(groups)
@@ -59,8 +60,66 @@ export async function createGroup(db: Db, input: z.infer<typeof createGroupInput
   return { group: publicGroup(group, 0), setupToken };
 }
 
+const DEMO_MEMBERS = [
+  ["mayachen", "Maya Chen"],
+  ["devinships", "Devin Okafor"],
+  ["priyakapoor", "Priya Kapoor"],
+  ["tomasreyes", "Tomás Reyes"],
+  ["lenahoff", "Lena Hoffmann"],
+] as const;
+
+/**
+ * A demo group on the fake X: five simulated members who post and boost on their
+ * own. You sign in as any handle on the demo sign-in page. Used to try the app
+ * without an X developer account, and for App Review.
+ */
+export async function createDemoGroup(db: Db) {
+  if (!mockGroupsAllowed()) throw new HttpError(400, "Demo groups are turned off on this server");
+  const created = await createGroup(db, { name: "Demo Boost", xClientId: "mock", xBearerToken: "mock", pollIntervalSec: 5 });
+  await db
+    .update(groups)
+    .set({ settings: { ...DEFAULT_SETTINGS, demoMembers: DEMO_MEMBERS.map(([h]) => h) } })
+    .where(eq(groups.id, created.group.id));
+  for (const [handle, name] of DEMO_MEMBERS) {
+    const [user] = await db
+      .insert(users)
+      .values({ xUserId: mockUserId(handle), handle, name })
+      .onConflictDoUpdate({ target: users.xUserId, set: { handle, name } })
+      .returning();
+    await db.insert(memberships).values({
+      groupId: created.group.id,
+      userId: user.id,
+      role: "member",
+      joinedAt: new Date(Date.now() - 86400_000),
+      accessTokenEnc: encrypt(`mock:${handle}`),
+    });
+  }
+  return { ...created, group: { ...created.group, memberCount: DEMO_MEMBERS.length } };
+}
+
 export function publicGroup(g: Group, memberCount: number) {
-  return { id: g.id, name: g.name, inviteCode: g.inviteCode, memberCount, pollIntervalSec: g.pollIntervalSec };
+  return { id: g.id, name: g.name, inviteCode: g.inviteCode, memberCount, pollIntervalSec: g.pollIntervalSec, demo: !!g.settings.demoMembers?.length };
+}
+
+/**
+ * Demo groups only: there is no real post to open on X, so Boost records your
+ * like and repost directly, timed from when the post went up.
+ */
+export async function demoBoost(db: Db, groupId: string, postId: string, userId: string) {
+  const { group } = await requireMembership(db, groupId, userId);
+  if (!group.settings.demoMembers?.length) throw new HttpError(400, "Only demo groups can boost from the app");
+  const [p] = await db.select().from(posts).where(and(eq(posts.id, postId), eq(posts.groupId, groupId)));
+  if (!p) throw new HttpError(404, "Post not found");
+  if (p.authorUserId === userId) throw new HttpError(400, "That's your own post");
+  const now = new Date();
+  const latencySec = Math.max(0, Math.round((now.getTime() - p.postedAt.getTime()) / 1000));
+  for (const type of ["like", "repost"] as const) {
+    await db
+      .insert(engagements)
+      .values({ groupId, postId, userId, type, occurredAt: now, firstSeenAt: now, latencySec })
+      .onConflictDoNothing();
+  }
+  return { latencySec };
 }
 
 export async function findGroupByInvite(db: Db, code: string) {
