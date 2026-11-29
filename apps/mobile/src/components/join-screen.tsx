@@ -1,20 +1,20 @@
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
-import { View } from "react-native";
+import { TextInput, View } from "react-native";
 import { api } from "@/lib/api";
 import { registerForPush } from "@/lib/push";
 import { useSession } from "@/lib/session";
 import { signInWithX } from "@/lib/signin";
-import { space } from "@/lib/theme";
+import { color, radius, space, type } from "@/lib/theme";
 import { XLogo } from "./icons";
-import { BackBar, Field, Notice, Pill, Screen, T } from "./ui";
+import { Avatar, Card, Header, Notice, Pill, Screen, StepPanel, T } from "./ui";
 
-type Lookup = { group: { name: string; memberCount: number; inviteCode: string } };
+type Found = { name: string; memberCount: number; inviteCode: string };
 
 export default function JoinScreen({ initialCode }: { initialCode?: string }) {
   const { setToken } = useSession();
   const [code, setCode] = useState(initialCode ?? "");
-  const [found, setFound] = useState<Lookup["group"] | null>(null);
+  const [found, setFound] = useState<Found | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -22,7 +22,7 @@ export default function JoinScreen({ initialCode }: { initialCode?: string }) {
     setError(null);
     setBusy(true);
     try {
-      setFound((await api<Lookup>(`/api/groups/lookup?code=${encodeURIComponent(c.trim())}`)).group);
+      setFound((await api<{ group: Found }>(`/api/groups/lookup?code=${encodeURIComponent(c.trim())}`)).group);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -30,9 +30,16 @@ export default function JoinScreen({ initialCode }: { initialCode?: string }) {
     }
   }
 
+  // Deep link (groupboost://join/CODE): look the group up straight away.
   useEffect(() => {
-    if (initialCode) void lookup(initialCode);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!initialCode) return;
+    let alive = true;
+    api<{ group: Found }>(`/api/groups/lookup?code=${encodeURIComponent(initialCode.trim())}`)
+      .then((r) => alive && setFound(r.group))
+      .catch((e) => alive && setError((e as Error).message));
+    return () => {
+      alive = false;
+    };
   }, [initialCode]);
 
   async function signIn() {
@@ -54,29 +61,67 @@ export default function JoinScreen({ initialCode }: { initialCode?: string }) {
 
   return (
     <Screen>
-      <BackBar />
+      <Header title="Join a group" />
       {found ? (
-        <>
-          <T v="label" muted>{found.memberCount} members</T>
-          <T v="display">{found.name}</T>
-          <T muted>
-            Sign in with the X account you post from. The group uses its own X API key, so likes on your posts are counted
-            and nobody outside the group sees them.
-          </T>
-          <View style={{ gap: space.md }}>
-            <Pill variant="blue" label="Sign in with X" icon={<XLogo color="#fff" />} onPress={signIn} busy={busy} />
-            <Pill variant="ghost" label="Different code" onPress={() => setFound(null)} />
-          </View>
-        </>
+        <StepPanel
+          step={2}
+          of={2}
+          title={`Join ${found.name}`}
+          onBack={() => setFound(null)}
+          next={<Pill compact variant="blue" label="Sign in with X" Icon={XLogo} busy={busy} onPress={signIn} />}
+        >
+          <Card>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: space.md }}>
+              <Avatar handle={found.name} size={44} />
+              <View>
+                <T v="bodyMedium">{found.name}</T>
+                <T v="small" muted>{found.memberCount} members</T>
+              </View>
+            </View>
+            <T v="small" muted>
+              The group pays for its own X API usage. Sign in with the X account you post from so likes on your posts count.
+            </T>
+          </Card>
+        </StepPanel>
       ) : (
-        <>
-          <T v="display">Join a group</T>
-          <T muted>Enter the code from your group admin, or open their invite link.</T>
-          <Field label="Invite code" value={code} onChangeText={(t) => setCode(t.toUpperCase())} placeholder="K8MU7SZN" autoCapitalize="characters" maxLength={12} onSubmitEditing={() => lookup()} />
-          <Pill label="Continue" onPress={() => lookup()} busy={busy} disabled={code.trim().length < 4} />
-        </>
+        <StepPanel
+          step={1}
+          of={2}
+          title="Enter your invite code"
+          onBack={() => (router.canGoBack() ? router.back() : router.replace("/"))}
+          next={<Pill compact label="Continue" busy={busy} disabled={code.trim().length < 8} onPress={() => lookup()} />}
+        >
+          <CodeInput value={code} onChange={setCode} onSubmit={() => lookup()} />
+          <T v="small" muted style={{ textAlign: "center" }}>Ask your group admin, or open their invite link.</T>
+        </StepPanel>
       )}
       {error ? <Notice tone="danger">{error}</Notice> : null}
     </Screen>
+  );
+}
+
+/** Eight pill cells over one hidden input. */
+function CodeInput({ value, onChange, onSubmit }: { value: string; onChange: (v: string) => void; onSubmit: () => void }) {
+  const cells = Array.from({ length: 8 }, (_, i) => value[i] ?? "");
+  return (
+    <View>
+      <View style={{ flexDirection: "row", gap: 6, justifyContent: "center" }}>
+        {cells.map((c, i) => (
+          <View key={i} style={{ width: 34, height: 48, borderRadius: radius.pill, backgroundColor: color.card, alignItems: "center", justifyContent: "center", borderWidth: i === value.length ? 1.5 : 0, borderColor: color.text }}>
+            <T v="h3" style={{ fontSize: 20 }}>{c}</T>
+          </View>
+        ))}
+      </View>
+      <TextInput
+        value={value}
+        onChangeText={(t) => onChange(t.replace(/[^a-z0-9]/gi, "").toUpperCase().slice(0, 8))}
+        onSubmitEditing={onSubmit}
+        autoCapitalize="characters"
+        autoCorrect={false}
+        autoFocus
+        maxLength={8}
+        style={[type.body, { position: "absolute", inset: 0, opacity: 0.01, color: "transparent" }]}
+      />
+    </View>
   );
 }

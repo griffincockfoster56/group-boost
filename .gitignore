@@ -11,3 +11,4 @@ android
 *.tsbuildinfo
 .DS_Store
 design/checks
+design/references

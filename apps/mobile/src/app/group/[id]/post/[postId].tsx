@@ -1,9 +1,9 @@
 import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useState } from "react";
-import { View } from "react-native";
-import { ArrowUpRight } from "@/components/icons";
-import { Avatar, BackBar, Notice, Pill, Rule, Screen, Stat, T } from "@/components/ui";
-import { api, type PostDetail } from "@/lib/api";
+import { StyleSheet, View } from "react-native";
+import { ENGAGEMENT_ICON, Heart, Quote, Reply, Repost, XLogo } from "@/components/icons";
+import { Avatar, Card, Header, IconButton, Notice, Pill, Screen, Section, Stat, T } from "@/components/ui";
+import { api, type EngagementType, type PostDetail } from "@/lib/api";
 import { duration, since, useNow } from "@/lib/format";
 import { openPost } from "@/lib/open";
 import { useSession } from "@/lib/session";
@@ -31,55 +31,77 @@ export default function Post() {
     }, [load]),
   );
 
-  if (!post) return <Screen><BackBar />{error ? <Notice tone="danger">{error}</Notice> : null}</Screen>;
+  if (!post) {
+    return (
+      <Screen>
+        <Header title="Post activity" />
+        {error ? <Notice tone="danger">{error}</Notice> : null}
+      </Screen>
+    );
+  }
 
   const showed = post.members.filter((m) => m.firstResponseSec != null);
   const missing = post.members.filter((m) => m.firstResponseSec == null);
-  const fastest = showed[0]?.firstResponseSec ?? null;
+  const count = (t: EngagementType) => post.members.reduce((n, m) => n + m.engagements.filter((e) => e.type === t && !e.gone).length, 0);
   const mine = post.author?.userId === me?.user.id;
+  const open = () => openPost(post.xPostId, post.url);
 
   return (
-    <Screen onRefresh={load}>
-      <BackBar title={`${since(post.postedAt, now)} ago`} />
-      <View style={{ flexDirection: "row", alignItems: "center", gap: space.md }}>
+    <Screen>
+      <Header title="Post activity" right={<IconButton onPress={open}><XLogo size={15} color={color.text} /></IconButton>} />
+      <Card style={{ flexDirection: "row", gap: 10 }}>
         <Avatar handle={post.author?.handle} />
-        <T v="label" style={{ fontWeight: "600" }}>@{post.author?.handle}</T>
+        <View style={{ flex: 1, gap: 4 }}>
+          <T v="bodyMedium">{post.author?.name ?? post.author?.handle} <T v="small" muted>@{post.author?.handle} · {since(post.postedAt, now)}</T></T>
+          <T v="body" style={{ fontSize: 14, lineHeight: 20 }}>{post.text}</T>
+        </View>
+      </Card>
+      <View style={{ flexDirection: "row", gap: space.sm }}>
+        <Stat value={String(count("like"))} label="Likes" Icon={Heart} />
+        <Stat value={String(count("repost"))} label="Reposts" Icon={Repost} />
+        <Stat value={String(count("reply"))} label="Replies" Icon={Reply} />
+        <Stat value={String(count("quote"))} label="Quotes" Icon={Quote} />
       </View>
-      <T>{post.text}</T>
-      {mine ? null : <Pill variant="blue" label="Open in X" icon={<ArrowUpRight color="#fff" />} onPress={() => openPost(post.xPostId, post.url)} />}
-      <View style={{ flexDirection: "row" }}>
-        <Stat value={`${showed.length}/${post.members.length}`} label="boosted" accent />
-        <Stat value={duration(fastest)} label="fastest" />
-        <Stat value={post.tracking ? "Live" : "Final"} label="tracking" />
-      </View>
-      <View>
-        <T v="label" muted>Showed up</T>
+      {mine ? null : <Pill variant="blue" label="Open in X" Icon={XLogo} onPress={open} />}
+
+      <Section title="Engaged" aside={`${showed.length} of ${post.members.length}`}>
+        {showed.length === 0 ? <T v="small" muted>Nobody yet.</T> : null}
         {showed.map((m, i) => (
-          <View key={m.userId}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: space.md, paddingVertical: space.md }}>
-              <T v="label" muted style={{ width: 20 }}>{i + 1}</T>
-              <Avatar handle={m.handle} size={28} />
-              <View style={{ flex: 1 }}>
-                <T v="label" style={{ fontWeight: "600" }}>@{m.handle}</T>
-                <T v="label" muted>
-                  {m.engagements.filter((e) => !e.gone).map((e) => `${e.type} ${e.exact ? "" : "~"}${duration(e.latencySec)}`).join("  ·  ")}
-                </T>
-              </View>
-              <T v="label" style={{ color: i === 0 ? color.blue : color.text, fontVariant: ["tabular-nums"] }}>{duration(m.firstResponseSec)}</T>
+          <View key={m.userId} style={st.row}>
+            <Avatar handle={m.handle} />
+            <T v="body" style={{ flex: 1 }} numberOfLines={1}>{m.name ?? `@${m.handle}`}</T>
+            <View style={{ flexDirection: "row", gap: 6 }}>
+              {m.engagements.filter((e) => !e.gone).map((e, k) => {
+                const Icon = ENGAGEMENT_ICON[e.type];
+                return <Icon key={k} color={color.blue} />;
+              })}
             </View>
-            <Rule />
+            <T v="small" color={i === 0 ? color.blue : color.muted} style={{ fontVariant: ["tabular-nums"], minWidth: 54, textAlign: "right" }}>
+              {duration(m.firstResponseSec)}
+            </T>
           </View>
         ))}
-      </View>
+      </Section>
+
       {missing.length ? (
-        <View style={{ gap: space.sm }}>
-          <T v="label" muted>Not yet</T>
-          <T>{missing.map((m) => `@${m.handle}`).join("   ")}</T>
-        </View>
+        <Section title="Not yet" aside={String(missing.length)}>
+          {missing.map((m) => (
+            <View key={m.userId} style={st.row}>
+              <Avatar handle={m.handle} dim />
+              <T v="body" muted style={{ flex: 1 }} numberOfLines={1}>{m.userId === me?.user.id ? "You" : (m.name ?? `@${m.handle}`)}</T>
+              <T v="small" muted>{post.tracking ? "Waiting" : "Missed"}</T>
+            </View>
+          ))}
+        </Section>
       ) : null}
-      <T v="label" style={{ color: color.faint }}>
-        ~ X doesn't timestamp likes or reposts; their time is estimated from when Group Boost first saw them.
+
+      <T v="tiny" muted style={{ lineHeight: 16 }}>
+        Times for replies and quotes come from X. Likes and reposts have no timestamp, so their time is when Group Boost first saw them.
       </T>
     </Screen>
   );
 }
+
+const st = StyleSheet.create({
+  row: { flexDirection: "row", alignItems: "center", gap: space.md, height: 54, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.line },
+});

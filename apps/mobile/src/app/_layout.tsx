@@ -1,30 +1,27 @@
-import * as Notifications from "expo-notifications";
-import { router, Stack } from "expo-router";
+import { InterTight_400Regular, InterTight_500Medium, useFonts } from "@expo-google-fonts/inter-tight";
+import { Stack } from "expo-router";
+import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
-import { Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { openPost } from "@/lib/open";
 import { SessionProvider } from "@/lib/session";
+import { useNotificationTaps } from "@/lib/use-notification-taps";
 import { color } from "@/lib/theme";
 
-/** Tapping a "just posted" notification opens the post in X straight away, then shows it in the app. */
-function useNotificationTaps() {
-  const last = Platform.OS === "web" ? null : Notifications.useLastNotificationResponse();
-  useEffect(() => {
-    const data = last?.notification.request.content.data as { groupId?: string; postId?: string; xPostId?: string; url?: string } | undefined;
-    if (!data?.groupId || !data.postId) return;
-    router.push(`/group/${data.groupId}/post/${data.postId}`);
-    if (data.xPostId && data.url) void openPost(data.xPostId, data.url);
-  }, [last]);
-}
+void SplashScreen.preventAutoHideAsync().catch(() => {});
 
 export default function RootLayout() {
+  const [fontsLoaded, fontError] = useFonts({ InterTight_400Regular, InterTight_500Medium });
   useNotificationTaps();
+  useEffect(() => {
+    if (fontsLoaded || fontError) void SplashScreen.hideAsync().catch(() => {});
+  }, [fontsLoaded, fontError]);
+  if (!fontsLoaded && !fontError) return null;
+
   return (
     <SafeAreaProvider>
       <SessionProvider>
-        <StatusBar style="light" />
+        <StatusBar style="dark" />
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.bg }, animation: "fade" }} />
       </SessionProvider>
     </SafeAreaProvider>

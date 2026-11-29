@@ -1,14 +1,24 @@
 import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useState } from "react";
-import { Pressable, View } from "react-native";
-import { GroupNav } from "@/components/group-nav";
-import { Avatar, Notice, Rule, Screen, T } from "@/components/ui";
+import { StyleSheet, View } from "react-native";
+import { TAB_CLEARANCE, TabBar } from "@/components/group-nav";
+import { Avatar, Header, Notice, Screen, Seg, T } from "@/components/ui";
 import { api, type Leaderboard as LB } from "@/lib/api";
 import { duration, percent } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { color, radius, space } from "@/lib/theme";
 
-const WINDOWS = [7, 30, 90];
+const WINDOWS = [
+  { value: 7, label: "7 days" },
+  { value: 30, label: "30 days" },
+  { value: 365, label: "All time" },
+];
+
+const ordinal = (n: number) => {
+  const suffix = ["th", "st", "nd", "rd"];
+  const v = n % 100;
+  return `${n}${suffix[(v - 20) % 10] ?? suffix[v] ?? suffix[0]}`;
+};
 
 export default function Leaderboard() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -26,45 +36,60 @@ export default function Leaderboard() {
     }, [id, token, days]),
   );
 
+  const mine = data?.rows.find((r) => r.userId === me?.user.id);
+
   return (
-    <Screen>
-      <GroupNav groupId={id} active="leaderboard" />
-      <View style={{ flexDirection: "row", gap: space.sm }}>
-        {WINDOWS.map((d) => (
-          <Pressable key={d} onPress={() => setDays(d)} style={{ paddingHorizontal: space.md, height: 30, justifyContent: "center", borderRadius: radius.pill, borderWidth: 1, borderColor: d === days ? color.text : color.line }}>
-            <T v="label" style={{ color: d === days ? color.text : color.muted }}>{d} days</T>
-          </Pressable>
-        ))}
-      </View>
+    <Screen bottomInset={TAB_CLEARANCE} footer={<TabBar groupId={id} active="leaderboard" />}>
+      <Header title="Leaderboard" back={false} />
+      <Seg options={WINDOWS} value={days} onChange={setDays} />
       {error ? <Notice tone="danger">{error}</Notice> : null}
-      <T v="label" muted>{data ? `${data.posts} ${data.posts === 1 ? "post" : "posts"} in the last ${data.days} days` : " "}</T>
+      {mine ? (
+        <View style={{ flexDirection: "row", gap: space.sm }}>
+          <Tile label="Your rank" value={ordinal(mine.rank)} />
+          <Tile label="Showed up" value={mine.eligiblePosts ? percent(mine.participation) : "—"} />
+          <Tile label="Median time" value={duration(mine.medianResponseSec)} />
+        </View>
+      ) : null}
       <View>
+        <View style={[st.row, { height: 28, borderBottomColor: color.line }]}>
+          <T v="tiny" muted style={{ flex: 1 }}>Member</T>
+          <T v="tiny" muted style={st.num}>Score</T>
+          <T v="tiny" muted style={[st.num, { width: 64 }]}>Showed up</T>
+          <T v="tiny" muted style={st.num}>Median</T>
+        </View>
         {data?.rows.map((r) => {
           const isMe = r.userId === me?.user.id;
           return (
-            <View key={r.userId}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: space.md, paddingVertical: space.lg }}>
-                <T v="title" style={{ width: 36, color: r.rank === 1 ? color.blue : color.text, fontVariant: ["tabular-nums"] }}>{r.rank}</T>
-                <Avatar handle={r.handle} size={32} />
-                <View style={{ flex: 1, gap: 2 }}>
-                  <T v="label" style={{ fontWeight: "600" }}>@{r.handle}{isMe ? "  (you)" : ""}</T>
-                  <T v="label" muted>
-                    {r.eligiblePosts ? `${percent(r.participation)} of posts · median ${duration(r.medianResponseSec)}` : "No posts to boost yet"}
-                  </T>
-                  <T v="label" style={{ color: color.faint }}>
-                    {r.counts.like} likes · {r.counts.repost} reposts · {r.counts.reply} replies · {r.counts.quote} quotes
-                  </T>
-                </View>
-                <T v="title" style={{ fontVariant: ["tabular-nums"] }}>{r.score.toFixed(1)}</T>
-              </View>
-              <Rule />
+            <View key={r.userId} style={[st.row, isMe && st.me]}>
+              <T v="small" muted style={{ width: 18, fontVariant: ["tabular-nums"] }}>{r.rank}</T>
+              <Avatar handle={r.handle} size={28} />
+              <T v="small" color={isMe ? color.blue : color.text} numberOfLines={1} style={{ flex: 1 }}>{isMe ? "You" : (r.name ?? `@${r.handle}`)}</T>
+              <T v="smallMedium" style={st.num}>{r.score.toFixed(1)}</T>
+              <T v="small" style={[st.num, { width: 64 }]}>{r.eligiblePosts ? percent(r.participation) : "—"}</T>
+              <T v="small" style={st.num}>{duration(r.medianResponseSec)}</T>
             </View>
           );
         })}
       </View>
-      <T v="label" style={{ color: color.faint }}>
-        Score = points × participation. Points: like 1, repost 2, reply 3, quote 3, up to double for engaging within the first hour.
+      <T v="tiny" muted style={{ lineHeight: 16 }}>
+        {data ? `${data.posts} ${data.posts === 1 ? "post" : "posts"} in this window. ` : ""}Score counts likes 1, reposts 2, replies and quotes 3, up to double
+        within the first hour, times the share of posts you showed up for.
       </T>
     </Screen>
   );
 }
+
+function Tile({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={{ flex: 1, gap: 4, padding: space.md, borderRadius: radius.md, backgroundColor: color.card }}>
+      <T v="tiny" muted>{label}</T>
+      <T v="number" style={{ fontSize: 20 }}>{value}</T>
+    </View>
+  );
+}
+
+const st = StyleSheet.create({
+  row: { flexDirection: "row", alignItems: "center", gap: 8, height: 50, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.rule },
+  me: { backgroundColor: color.card, borderRadius: radius.pill, borderBottomWidth: 0, marginHorizontal: -6, paddingHorizontal: 6, marginVertical: 4 },
+  num: { width: 52, textAlign: "right", fontVariant: ["tabular-nums"] },
+});
