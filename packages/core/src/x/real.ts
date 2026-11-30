@@ -44,8 +44,8 @@ function toPost(raw: RawPost, usernames: Map<string, string>): XPost {
 }
 
 /** Splits handles into OR-groups that fit the search query length limit. */
-export function buildFromQueries(handles: string[], includeReplies: boolean): string[] {
-  const suffix = ` -is:retweet${includeReplies ? "" : " -is:reply"}`;
+export function buildFromQueries(handles: string[], includeReplies: boolean, extra = ""): string[] {
+  const suffix = ` -is:retweet${includeReplies ? "" : " -is:reply"}${extra}`;
   const queries: string[] = [];
   let current: string[] = [];
   const render = (hs: string[]) => `(${hs.map((h) => `from:${h}`).join(" OR ")})${suffix}`;
@@ -178,10 +178,11 @@ export function createRealXApi(creds: XAppCredentials, log: (call: ApiCallLog) =
       return results.flat().filter((p) => !p.isRetweet);
     },
     likingUsers(postId, authorAccessToken) {
-      return paginateIds(`/tweets/${postId}/liking_users`, authorAccessToken);
+      // One page only: likers are billed per user returned, and members boosting show up among the most recent.
+      return paginateIds(`/tweets/${postId}/liking_users`, authorAccessToken, 1);
     },
     repostedBy(postId) {
-      return paginateIds(`/tweets/${postId}/retweeted_by`, creds.bearerToken);
+      return paginateIds(`/tweets/${postId}/retweeted_by`, creds.bearerToken, 1);
     },
     async quotes(postId) {
       const qs = new URLSearchParams({ max_results: "100", "tweet.fields": POST_FIELDS });
@@ -191,8 +192,10 @@ export function createRealXApi(creds: XAppCredentials, log: (call: ApiCallLog) =
       });
       return (body.data ?? []).map((p) => toPost(p, new Map()));
     },
-    replies(conversationId, sinceId) {
-      return search(`conversation_id:${conversationId} is:reply`, sinceId);
+    async replies(conversationId, sinceId, fromHandles) {
+      if (!fromHandles.length) return [];
+      const queries = buildFromQueries(fromHandles, true, ` conversation_id:${conversationId} is:reply`);
+      return (await Promise.all(queries.map((q) => search(q, sinceId)))).flat();
     },
   };
 }

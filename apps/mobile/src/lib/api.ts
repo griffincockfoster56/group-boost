@@ -1,4 +1,6 @@
 export const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:3000").replace(/\/$/, "");
+/** Public address of the web app, used for invite links people can open on any phone. */
+export const APP_URL = (process.env.EXPO_PUBLIC_APP_URL ?? API_URL).replace(/\/$/, "");
 
 export class ApiError extends Error {
   constructor(
@@ -77,11 +79,26 @@ export type LeaderRow = {
 };
 export type Leaderboard = { days: number; posts: number; rows: LeaderRow[] };
 
+export type CostEstimate = {
+  monthlyUsd: number;
+  perPostUsd: number;
+  postsPerMonth: number;
+  breakdown: { label: string; usd: number }[];
+  searchRequestsPer15Min: number;
+  overSearchLimit: boolean;
+  assumptions: { members: number; postsPerMemberPerDay: number; likersPerPost: number; repostersPerPost: number; memberRepliesPerPost: number };
+};
+
 export type GroupSettings = Group & {
   paused: boolean;
+  demo: boolean;
   settings: { weights: Record<EngagementType, number>; speedWindowSec: number; includeReplies: boolean; rawRetentionDays: number };
   x: { clientId: string; hasClientSecret: boolean; hasBearerToken: boolean } | null;
-  estimate: { search: number; engagement: number; total: number; checksPerPost: number };
+  cost: {
+    estimate: CostEstimate;
+    spentLast30Days: { usd: number; postsRead: number; usersRead: number } | null;
+    prices: { postRead: number; userRead: number; asOf: string };
+  };
   usageLast30Days: { endpoint: string; calls: number; results: number }[] | null;
   members: { userId: string; handle: string; name: string | null; role: "admin" | "member"; joinedAt: string }[];
 };

@@ -1,6 +1,6 @@
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useState } from "react";
-import { Pressable, View } from "react-native";
+import { Platform, Pressable, View } from "react-native";
 import { GroupHeader, TAB_CLEARANCE, TabBar } from "@/components/group-nav";
 import { NotifyCard } from "@/components/notify-card";
 import { Bell, Check } from "@/components/icons";
@@ -91,18 +91,12 @@ export default function Feed() {
   const bell = (
     <IconButton
       onPress={() =>
-        token &&
-        registerForPush(token).then((r) =>
-          setPushNote(
-            r === "registered"
-              ? "Notifications are on."
-              : r === "denied"
-                ? "Notifications are off. Turn them on in Settings."
-                : r === "needs-install"
-                  ? "Add Group Boost to your Home Screen first."
-                  : "This browser can't receive notifications.",
-          ),
-        )
+        Platform.OS === "web"
+          ? router.push("/setup")
+          : token &&
+            registerForPush(token).then((r) =>
+              setPushNote(r === "registered" ? "Notifications are on." : r === "denied" ? "Notifications are off. Turn them on in Settings." : "Notifications aren't available here."),
+            )
       }
     >
       <Bell color={color.text} />
@@ -115,7 +109,9 @@ export default function Feed() {
       {demo ? (
         <Card style={{ backgroundColor: "#d9e0e3" }}>
           <T v="smallMedium">This is a demo group</T>
-          <T v="small" muted>Five simulated members post and boost on their own. Tap Boost to record yours. Start a real group from the menu up top when you have an X developer app.</T>
+          <T v="small" muted>
+            {`You're signed in as @${me?.user.handle ?? "you"}, a demo account. Five simulated members post every minute or so and boost each other. Tap Boost to record yours, then check the leaderboard. Start a real group from the menu up top when you have an X developer app.`}
+          </T>
         </Card>
       ) : null}
       <T v="body" muted style={{ fontSize: 14 }}>

@@ -38,11 +38,12 @@ export interface XApi {
   me(accessToken: string): Promise<XUser>;
   /** New posts from any of these handles since sinceId (app bearer). */
   searchFrom(handles: string[], opts: { sinceId?: string; includeReplies: boolean }): Promise<XPost[]>;
-  /** User ids who liked a post. Only works with the post author's own user token. */
+  /** Most recent likers of a post (one page, up to 100). Only works with the post author's own user token. */
   likingUsers(postId: string, authorAccessToken: string): Promise<string[]>;
   repostedBy(postId: string): Promise<string[]>;
   quotes(postId: string): Promise<XPost[]>;
-  replies(conversationId: string, sinceId?: string): Promise<XPost[]>;
+  /** Replies in a conversation, only from these handles (keeps cost tied to the group, not the post's popularity). */
+  replies(conversationId: string, sinceId: string | undefined, fromHandles: string[]): Promise<XPost[]>;
 }
 
 export const X_SCOPES = ["tweet.read", "users.read", "like.read", "offline.access"];

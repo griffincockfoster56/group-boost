@@ -264,7 +264,7 @@ async function collectEngagement(db: Db, x: XApi, group: Group, members: Member[
         }
       })(),
       (async () => {
-        const replies = await x.replies(post.xPostId, post.replySinceId ?? undefined);
+        const replies = await x.replies(post.xPostId, post.replySinceId ?? undefined, members.filter((m) => m.userId !== post.authorUserId).map((m) => m.handle));
         let newest = post.replySinceId;
         for (const r of replies) {
           if (!newest || BigInt(r.id) > BigInt(newest)) newest = r.id;

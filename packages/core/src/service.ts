@@ -17,7 +17,8 @@ import {
   users,
   type GroupSettings,
 } from "./db/schema";
-import { computeScores, estimateMonthlyRequests } from "./scoring";
+import { defaultAssumptions, estimateMonthlyCost, spendFromUsage, X_PRICES } from "./pricing";
+import { computeScores } from "./scoring";
 import { mockGroupsAllowed, mockUserId, xForGroup } from "./x";
 
 export class HttpError extends Error {
@@ -73,6 +74,33 @@ const DEMO_MEMBERS = [
  * own. You sign in as any handle on the demo sign-in page. Used to try the app
  * without an X developer account, and for App Review.
  */
+const DEMO_YOU = [
+  ["alexmorgan", "Alex Morgan"],
+  ["jordanlee", "Jordan Lee"],
+  ["samrivera", "Sam Rivera"],
+  ["caseykim", "Casey Kim"],
+  ["rileyparker", "Riley Parker"],
+] as const;
+
+/**
+ * One tap: a demo group plus a demo account for you (a handle is picked for you),
+ * signed in straight away. Returns a session token, no X sign-in involved.
+ */
+export async function startDemo(db: Db) {
+  const { group } = await createDemoGroup(db);
+  const [base, name] = DEMO_YOU[Math.floor(Math.random() * DEMO_YOU.length)];
+  const handle = `${base}${Math.floor(10 + Math.random() * 90)}`;
+  const [user] = await db
+    .insert(users)
+    .values({ xUserId: mockUserId(`${handle}_${randomToken(6)}`), handle, name })
+    .returning();
+  await db.insert(memberships).values({ groupId: group.id, userId: user.id, role: "admin", accessTokenEnc: encrypt(`mock:${handle}`) });
+  await db.update(groups).set({ setupTokenHash: null }).where(eq(groups.id, group.id));
+  const sessionToken = randomToken();
+  await db.insert(sessions).values({ tokenHash: sha256(sessionToken), userId: user.id });
+  return { sessionToken, groupId: group.id, handle, name };
+}
+
 export async function createDemoGroup(db: Db) {
   if (!mockGroupsAllowed()) throw new HttpError(400, "Demo groups are turned off on this server");
   const created = await createGroup(db, { name: "Demo Boost", xClientId: "mock", xBearerToken: "mock", pollIntervalSec: 5 });
@@ -364,13 +392,28 @@ export async function groupSettings(db: Db, groupId: string, userId: string) {
     .where(and(eq(apiCalls.groupId, groupId), gte(apiCalls.at, monthAgo)))
     .groupBy(apiCalls.endpoint);
   const isAdmin = membership.role === "admin";
+  const [{ recentPosts }] = await db
+    .select({ recentPosts: sql<number>`count(*)::int` })
+    .from(posts)
+    .where(and(eq(posts.groupId, groupId), gte(posts.postedAt, monthAgo)));
+  const assumptions = defaultAssumptions(members.length);
+  // Use the group's real posting rate once it has a few days of history; before that, the default.
+  const ageDays = Math.min(30, (Date.now() - group.createdAt.getTime()) / 86400_000);
+  if (ageDays >= 3 && recentPosts >= 5 && members.length) {
+    assumptions.postsPerMemberPerDay = Math.max(0.1, Math.round((recentPosts / ageDays / members.length) * 10) / 10);
+  }
   return {
     ...publicGroup(group, members.length),
     role: membership.role,
     paused: group.pausedReason != null,
     settings: group.settings,
     x: isAdmin ? { clientId: group.xClientId, hasClientSecret: group.xClientSecretEnc != null, hasBearerToken: true } : null,
-    estimate: estimateMonthlyRequests({ members: members.length, pollIntervalSec: group.pollIntervalSec, postsPerMemberPerDay: 2 }),
+    demo: !!group.settings.demoMembers?.length,
+    cost: {
+      estimate: estimateMonthlyCost(assumptions, group.pollIntervalSec),
+      spentLast30Days: isAdmin ? spendFromUsage(usage) : null,
+      prices: X_PRICES,
+    },
     usageLast30Days: isAdmin ? usage : null,
     members: members.map((m) => ({ userId: m.userId, handle: m.handle, name: m.name, role: m.role, joinedAt: m.joinedAt.toISOString() })),
   };

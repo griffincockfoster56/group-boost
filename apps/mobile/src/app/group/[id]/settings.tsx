@@ -5,7 +5,7 @@ import { Pressable, Share, StyleSheet, View } from "react-native";
 import { TAB_CLEARANCE, TabBar } from "@/components/group-nav";
 import { Check, Copy, Refresh } from "@/components/icons";
 import { Avatar, Field, Header, IconButton, Notice, Pill, Screen, Section, Seg, T } from "@/components/ui";
-import { api, API_URL, type GroupSettings } from "@/lib/api";
+import { api, APP_URL, type GroupSettings } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { color, radius, space } from "@/lib/theme";
 
@@ -48,8 +48,7 @@ export default function Settings() {
     );
   }
   const admin = g.role === "admin";
-  const link = `${API_URL}/join/${g.inviteCode}`;
-  const usage = g.usageLast30Days?.reduce((n, u) => n + u.calls, 0) ?? 0;
+  const link = `${APP_URL}/join/${g.inviteCode}`;
 
   return (
     <Screen bottomInset={TAB_CLEARANCE} footer={footer}>
@@ -93,11 +92,15 @@ export default function Settings() {
           <Section title="Check for new posts">
             <Seg options={INTERVALS} value={g.pollIntervalSec} onChange={(s) => patch({ pollIntervalSec: s }, `Checking every ${s}s`)} />
             <T v="small" muted>
-              About {g.estimate.total.toLocaleString("en-US")} X API requests a month at this size: {g.estimate.search.toLocaleString("en-US")} watching for posts,{" "}
-              {g.estimate.engagement.toLocaleString("en-US")} tracking engagement.{usage ? ` ${usage.toLocaleString("en-US")} used in the last 30 days.` : ""}
+              {`About ${g.cost.estimate.searchRequestsPer15Min} searches every 15 minutes. Checking often is free when nothing is new: X only charges for posts and people it sends back.`}
             </T>
+            {g.cost.estimate.overSearchLimit ? (
+              <Notice tone="danger">{`That's over X's limit of 450 searches per 15 minutes for a group this size. Pick a slower interval.`}</Notice>
+            ) : null}
             <Pill compact variant="light" label={g.paused ? "Resume tracking" : "Pause tracking"} onPress={() => patch({ paused: !g.paused }, g.paused ? "Tracking resumed" : "Tracking paused")} />
           </Section>
+
+          <CostSection g={g} />
         </>
       ) : null}
 
@@ -137,4 +140,55 @@ const st = StyleSheet.create({
   invite: { flexDirection: "row", alignItems: "center", gap: 6, padding: 6, paddingLeft: space.xl, borderRadius: radius.pill, backgroundColor: color.card },
   field: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", height: 54, paddingHorizontal: space.xl, borderRadius: radius.pill, backgroundColor: color.card },
   row: { flexDirection: "row", alignItems: "center", gap: space.md, height: 54, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.line },
+  costCard: { backgroundColor: color.card, borderRadius: radius.lg, padding: space.lg, gap: 4 },
+  howCard: { backgroundColor: color.panel, borderRadius: radius.lg, padding: space.lg, gap: 6 },
 });
+
+const usd = (n: number) => (n < 10 ? `$${n.toFixed(2)}` : `$${Math.round(n).toLocaleString("en-US")}`);
+
+/** What the group's admin pays X, how it's billed, and what's been spent. */
+function CostSection({ g }: { g: GroupSettings }) {
+  const { estimate: e, spentLast30Days: spent, prices } = g.cost;
+  const a = e.assumptions;
+  return (
+    <Section title="What this costs" aside="Paid to X by you">
+      <View style={st.costCard}>
+        {g.demo ? (
+          <>
+            <T v="title">Free</T>
+            <T v="small" muted>{`This demo runs on a simulated X, so it costs nothing. A real group this size would cost about ${usd(e.monthlyUsd)} a month.`}</T>
+          </>
+        ) : (
+          <>
+            <T v="title">{`About ${usd(e.monthlyUsd)} a month`}</T>
+            <T v="small" muted>{`Roughly ${usd(e.perPostUsd)} per post across ${e.postsPerMonth.toLocaleString("en-US")} posts a month.`}</T>
+          </>
+        )}
+        <View style={{ gap: 6, marginTop: space.sm }}>
+          {e.breakdown.map((b) => (
+            <View key={b.label} style={{ flexDirection: "row", justifyContent: "space-between" }}>
+              <T v="small" muted>{b.label}</T>
+              <T v="small" style={{ fontVariant: ["tabular-nums"] }}>{usd(b.usd)}</T>
+            </View>
+          ))}
+          <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+            <T v="small" muted>Watching for new posts</T>
+            <T v="small">$0.00</T>
+          </View>
+        </View>
+      </View>
+      <T v="small" muted>
+        {`Assumes ${a.members} members posting ${a.postsPerMemberPerDay} times a day, with about ${a.likersPerPost} likes and ${a.repostersPerPost} reposts per post. Posts that go viral cost more, because X charges for each person who likes them (Group Boost reads at most 100 per check).`}
+      </T>
+      {spent && !g.demo && spent.postsRead + spent.usersRead > 0 ? (
+        <T v="small" muted>{`Last 30 days: at most ${usd(spent.usd)} (${spent.postsRead.toLocaleString("en-US")} posts and ${spent.usersRead.toLocaleString("en-US")} people read). X charges repeats within a day once, so the real bill is usually lower.`}</T>
+      ) : null}
+      <View style={st.howCard}>
+        <T v="smallMedium">How billing works</T>
+        <T v="small" muted>{`1. Your group uses your own X developer app, so X bills you directly. Group Boost never sees a payment.`}</T>
+        <T v="small" muted>{`2. Buy credits in the X Developer Console (console.x.com). X deducts them as Group Boost reads: $${prices.postRead} per post and $${prices.userRead} per person (X's prices as of ${prices.asOf}).`}</T>
+        <T v="small" muted>{`3. Set a monthly spending limit in the console so a viral post can never surprise you. If credits run out, X stops answering and new posts aren't picked up until you top up.`}</T>
+      </View>
+    </Section>
+  );
+}

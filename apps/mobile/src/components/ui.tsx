@@ -216,7 +216,7 @@ export function Notice({ children, tone = "muted" }: { children: ReactNode; tone
 /** The oversized, cropped wordmark that bleeds off the top-left edge. */
 export function Giant({ text = "boost" }: { text?: string }) {
   return (
-    <View pointerEvents="none" style={{ position: "absolute", top: 8, left: -12, right: -400 }}>
+    <View pointerEvents="none" style={{ position: "absolute", top: -22, left: -34, right: -400 }}>
       <Text numberOfLines={1} style={[type.giant as TextStyle, { color: color.text }]}>{text}</Text>
     </View>
   );

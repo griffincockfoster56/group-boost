@@ -28,6 +28,19 @@ function hashUnit(...parts: string[]): number {
   return h.readUInt32BE(0) / 0xffffffff;
 }
 
+/** Display names for the simulated accounts used in demos and screenshots. */
+const NAMES: Record<string, string> = {
+  mayachen: "Maya Chen",
+  devinships: "Devin Okafor",
+  priyakapoor: "Priya Kapoor",
+  tomasreyes: "Tomás Reyes",
+  lenahoff: "Lena Hoffmann",
+  samwhit: "Sam Whitfield",
+  jblake: "Jordan Blake",
+  noorhaddad: "Noor Haddad",
+  alexmorgan: "Alex Morgan",
+};
+
 export function mockUserId(handle: string): string {
   const key = handle.toLowerCase();
   let id = handleIds.get(key);
@@ -99,7 +112,7 @@ export function createMockXApi(log: (call: ApiCallLog) => void, simulated?: read
     },
     async me(accessToken) {
       const handle = accessToken.replace(/^mock:/, "").replace(/^@/, "");
-      return logged("users/me", { id: mockUserId(handle), handle, name: handle }, 1);
+      return logged("users/me", { id: mockUserId(handle), handle, name: NAMES[handle.toLowerCase()] ?? handle }, 1);
     },
     async searchFrom(handles, { sinceId }) {
       handles.forEach(mockUserId);
@@ -140,7 +153,7 @@ export function createMockXApi(log: (call: ApiCallLog) => void, simulated?: read
       }));
       return logged("quote_tweets", out, out.length);
     },
-    async replies(conversationId, sinceId) {
+    async replies(conversationId, sinceId, _fromHandles) {
       const out = engagers(conversationId, "reply", only)
         .map((e) => ({
           id: String(((BigInt(e.at.getTime()) - EPOCH) << 22n) | BigInt(Math.floor(hashUnit(e.userId, conversationId) * 4_000_000))),

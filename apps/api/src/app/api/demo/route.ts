@@ -1,5 +1,5 @@
-import { createDemoGroup, getDb } from "@group-boost/core";
+import { getDb, startDemo } from "@group-boost/core";
 import { route } from "@/lib/http";
 
-/** Creates a demo group on the fake X with five simulated members. Returns a setup token for sign-in. */
-export const POST = route(async () => createDemoGroup(await getDb()));
+/** One tap: a demo group on the simulated X plus a demo account for you, already signed in. */
+export const POST = route(async () => startDemo(await getDb()));

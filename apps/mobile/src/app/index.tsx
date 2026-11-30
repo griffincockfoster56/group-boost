@@ -1,10 +1,10 @@
 import { Redirect, router } from "expo-router";
 import { useState } from "react";
-import { ActivityIndicator, Pressable, View } from "react-native";
-import { ArrowRight, Bolt } from "@/components/icons";
+import { ActivityIndicator, Pressable, useWindowDimensions, View } from "react-native";
+import { ArrowRight, Bolt, ChevronDown } from "@/components/icons";
 import { Card, Giant, Notice, Pill, Screen, T } from "@/components/ui";
+import { Walkthrough } from "@/components/walkthrough";
 import { api } from "@/lib/api";
-import { signInWithX } from "@/lib/signin";
 import { useSession } from "@/lib/session";
 import { color, space } from "@/lib/theme";
 
@@ -19,7 +19,7 @@ function Brand() {
   );
 }
 
-/** Demo group on the fake X: five simulated members post and boost so you can try everything. */
+/** One tap: a demo group with five simulated members, and a demo account picked for you. */
 function useDemo() {
   const { setToken } = useSession();
   const [busy, setBusy] = useState(false);
@@ -28,12 +28,9 @@ function useDemo() {
     setBusy(true);
     setError(null);
     try {
-      const { setupToken } = await api<{ setupToken: string }>("/api/demo", { method: "POST", body: {} });
-      const res = await signInWithX({ setup: setupToken });
-      if (res) {
-        await setToken(res.session);
-        router.replace(`/group/${res.groupId}`);
-      }
+      const res = await api<{ sessionToken: string; groupId: string }>("/api/demo", { method: "POST", body: {} });
+      await setToken(res.sessionToken);
+      router.replace(`/group/${res.groupId}`);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -43,9 +40,22 @@ function useDemo() {
   return { start, busy, error };
 }
 
+function Actions({ demo }: { demo: ReturnType<typeof useDemo> }) {
+  return (
+    <View style={{ gap: space.sm }}>
+      <Pill variant="blue" label="Join with a code" onPress={() => router.push("/join")} />
+      <Pill variant="light" label="Start a group" onPress={() => router.push("/create")} />
+      <Pill variant="light" compact label="Try a demo group" busy={demo.busy} onPress={demo.start} />
+      {demo.error ? <Notice tone="danger">{demo.error}</Notice> : null}
+    </View>
+  );
+}
+
 export default function Home() {
   const { ready, me } = useSession();
   const demo = useDemo();
+  const { height } = useWindowDimensions();
+
   if (!ready) {
     return (
       <View style={{ flex: 1, backgroundColor: color.bg, alignItems: "center", justifyContent: "center" }}>
@@ -66,7 +76,7 @@ export default function Home() {
               <Card style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
                 <View style={{ gap: 2 }}>
                   <T v="h3">{g.name}</T>
-                  <T v="small" muted>{g.memberCount} members{g.role === "admin" ? " · admin" : ""}</T>
+                  <T v="small" muted>{g.memberCount} members{g.role === "admin" ? " · admin" : ""}{g.demo ? " · demo" : ""}</T>
                 </View>
                 <ArrowRight color={color.text} />
               </Card>
@@ -82,23 +92,33 @@ export default function Home() {
   }
 
   return (
-    <Screen scroll={false} bottomInset={48}>
-      <Giant />
-      <View style={{ marginTop: 170 }}><Brand /></View>
-      <View style={{ flex: 1 }} />
-      <View style={{ gap: 18 }}>
-        <T v="hero">Boost each other, the minute it posts.</T>
-        <T muted style={{ fontSize: 16, lineHeight: 23 }}>
-          Get a ping when anyone in your group posts on X. Like, reply, repost. Your group sees who showed up and how fast.
-        </T>
-        <View style={{ gap: space.sm, marginTop: space.sm }}>
-          <Pill variant="blue" label="Join with a code" onPress={() => router.push("/join")} />
-          <Pill variant="light" label="Start a group" onPress={() => router.push("/create")} />
-          <Pill variant="light" compact label="Try a demo group" busy={demo.busy} onPress={demo.start} />
+    <Screen bottomInset={64}>
+      {/* Hero fills the first screen; the tour starts below the fold. */}
+      <View style={{ minHeight: Math.max(height - 60, 640), paddingBottom: space.lg }}>
+        <Giant />
+        <View style={{ marginTop: 170 }}><Brand /></View>
+        <View style={{ flex: 1 }} />
+        <View style={{ gap: 18 }}>
+          <T v="hero">Boost each other, the minute it posts.</T>
+          <T muted style={{ fontSize: 16, lineHeight: 23 }}>
+            Get a ping when anyone in your group posts on X. Like, reply, repost. Your group sees who showed up and how fast.
+          </T>
+          <Actions demo={demo} />
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: space.sm }}>
+            <T v="small" muted>Scroll to see how it works</T>
+            <ChevronDown size={16} color={color.muted} />
+          </View>
         </View>
-        {demo.error ? <Notice tone="danger">{demo.error}</Notice> : null}
+      </View>
+
+      <Walkthrough />
+
+      <View style={{ gap: space.lg, marginTop: space.xxl }}>
+        <T v="hero">Try it now.</T>
+        <T muted>The demo group has five simulated members who post and boost on their own. No X account needed.</T>
+        <Actions demo={demo} />
         <T v="tiny" muted style={{ fontSize: 12, lineHeight: 18 }}>
-          Group Boost reads your posts and who engaged with them. It never posts, likes or replies for you.
+          Group Boost reads your posts and who engaged with them. It never posts, likes or replies for you. Open source under the MIT license.
         </T>
       </View>
     </Screen>

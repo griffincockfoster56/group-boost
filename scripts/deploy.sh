@@ -6,7 +6,7 @@ set -euo pipefail
 
 SCOPE="${VERCEL_SCOPE:-griffincockfoster56s-projects}"
 API_URL="${API_URL:-https://group-boost-api.vercel.app}"
-APP_URL="${APP_URL:-https://group-boost-app.vercel.app}"
+APP_URL="${APP_URL:-https://boostgroup.vercel.app}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
@@ -48,7 +48,7 @@ echo "5/6 Deploying the API"
 vercel deploy --prod --yes --scope "$SCOPE"
 
 echo "6/6 Building and deploying the web app"
-(cd apps/mobile && EXPO_PUBLIC_API_URL="$API_URL" node scripts/build-web.mjs)
+(cd apps/mobile && EXPO_PUBLIC_API_URL="$API_URL" EXPO_PUBLIC_APP_URL="$APP_URL" node scripts/build-web.mjs)
 (cd apps/mobile/dist && vercel link --yes --project group-boost-app --scope "$SCOPE" >/dev/null && vercel deploy --prod --yes --scope "$SCOPE")
 
 echo
