@@ -3,6 +3,7 @@ import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useState } from "react";
 import { Pressable, Share, StyleSheet, View } from "react-native";
 import { TAB_CLEARANCE, TabBar } from "@/components/group-nav";
+import { FooterLine } from "@/components/footer";
 import { TestPushButton } from "@/components/notify-card";
 import { Check, Copy, Refresh } from "@/components/icons";
 import { Avatar, Field, Header, IconButton, Notice, Pill, Screen, Section, Seg, T } from "@/components/ui";
@@ -143,6 +144,7 @@ export default function Settings() {
         />
         <Pill compact variant="light" label={`Sign out @${me?.user.handle ?? ""}`} onPress={() => signOut().then(() => router.replace("/"))} />
       </View>
+      <FooterLine />
     </Screen>
   );
 }

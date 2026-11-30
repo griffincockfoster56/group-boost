@@ -3,6 +3,7 @@ import { useState } from "react";
 import { ActivityIndicator, Pressable, useWindowDimensions, View } from "react-native";
 import { ArrowRight, Bolt, ChevronDown } from "@/components/icons";
 import { Card, Giant, Notice, Pill, Screen, T } from "@/components/ui";
+import { Footer } from "@/components/footer";
 import { Walkthrough } from "@/components/walkthrough";
 import { api } from "@/lib/api";
 import { useSession } from "@/lib/session";
@@ -118,9 +119,11 @@ export default function Home() {
         <T muted>The demo group has five simulated members who post and boost on their own. No X account needed.</T>
         <Actions demo={demo} />
         <T v="tiny" muted style={{ fontSize: 12, lineHeight: 18 }}>
-          Group Boost reads your posts and who engaged with them. It never posts, likes or replies for you. Open source under the MIT license.
+          Group Boost reads your posts and who engaged with them. It never posts, likes or replies for you.
         </T>
       </View>
+
+      <Footer />
     </Screen>
   );
 }
