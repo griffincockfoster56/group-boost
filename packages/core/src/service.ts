@@ -20,6 +20,7 @@ import {
 import { defaultAssumptions, estimateMonthlyCost, spendFromUsage, X_PRICES } from "./pricing";
 import { computeScores } from "./scoring";
 import { mockGroupsAllowed, mockUserId, xForGroup } from "./x";
+import { sendPush } from "./push";
 
 export class HttpError extends Error {
   constructor(
@@ -473,4 +474,26 @@ export async function exportGroup(db: Db, groupId: string, userId: string) {
     groupMembers(db, groupId),
   ]);
   return { members: ms, posts: ps, engagements: es, notifications: ns };
+}
+
+/** Sends a test push to every device this user has turned notifications on for. */
+export async function sendTestPush(db: Db, userId: string) {
+  const targets = await db
+    .select({ pushToken: devices.pushToken, platform: devices.platform })
+    .from(devices)
+    .where(and(eq(devices.userId, userId), isNull(devices.disabledAt)));
+  if (!targets.length) return { devices: 0, sent: 0, failed: 0, detail: "No devices have notifications turned on yet" };
+  const results = await sendPush(
+    targets.map((t) => ({
+      to: t.pushToken,
+      platform: t.platform,
+      title: "Notifications are working",
+      body: "You'll get one like this the moment someone in your group posts.",
+      data: { kind: "test" },
+    })),
+  );
+  const gone = results.filter((r) => r.deviceGone).map((r) => r.to);
+  if (gone.length) await db.update(devices).set({ disabledAt: new Date() }).where(inArray(devices.pushToken, gone));
+  const failed = results.filter((r) => !r.ok);
+  return { devices: targets.length, sent: results.length - failed.length, failed: failed.length, detail: failed[0]?.detail ?? null };
 }

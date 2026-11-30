@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import { Platform } from "react-native";
-import { useWebPush } from "@/components/notify-card";
+import { TestPushButton, useWebPush } from "@/components/notify-card";
 import { SetupGuide, UnblockSteps } from "@/components/setup-guide";
 import { Card, Header, Pill, Screen, T } from "@/components/ui";
 
@@ -38,7 +38,19 @@ export default function Setup() {
           ? "Group Boost is on your Home Screen. Turn on notifications and you'll get a ping the minute someone posts."
           : "iPhone only sends notifications to web apps on your Home Screen. Here's how to add Group Boost."}
       </T>
-      <SetupGuide installed={installed} action={action} />
+      <SetupGuide
+        installed={installed}
+        action={
+          <>
+            {action}
+            <Card>
+              <T v="bodyMedium">Check that it works</T>
+              <T v="small" muted>Sends a notification to this phone right now.</T>
+              <TestPushButton />
+            </Card>
+          </>
+        }
+      />
     </Screen>
   );
 }

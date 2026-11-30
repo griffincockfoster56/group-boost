@@ -91,9 +91,14 @@ function AllowPrompt() {
   );
 }
 
-function Step({ n, title, body, art, done }: { n: number; title: string; body?: string; art: ReactNode; done?: boolean }) {
+function Step({ n, title, body, art, done, important }: { n: number; title: string; body?: string; art: ReactNode; done?: boolean; important?: boolean }) {
   return (
-    <View style={st.step}>
+    <View style={[st.step, important && !done && st.important]}>
+      {important && !done ? (
+        <View style={st.importantTag}>
+          <Text style={st.importantText}>Important</Text>
+        </View>
+      ) : null}
       <View style={{ flexDirection: "row", gap: space.md, alignItems: "flex-start" }}>
         <View style={[st.num, done && { backgroundColor: color.blue }]}>
           {done ? <Check size={14} color={color.onDark} /> : <Text style={st.numText}>{n}</Text>}
@@ -123,8 +128,21 @@ export function SetupGuide({ installed, action }: { installed: boolean; action?:
         art={installed ? null : <SafariBar />}
       />
       <Step n={2} done={installed} title="Tap Add to Home Screen" body="Scroll the share sheet if you don't see it, then tap Add." art={installed ? null : <ShareSheet />} />
-      <Step n={3} done={installed} title="Open Group Boost from your Home Screen" body="Notifications only work in the Home Screen app, not in a Safari tab." art={installed ? null : <HomeIcon />} />
-      <Step n={4} title="Turn on notifications and tap Allow" body="You'll get a ping the minute someone in your group posts." art={<AllowPrompt />} />
+      <Step
+        n={3}
+        important
+        done={installed}
+        title="Leave Safari and open Group Boost from your Home Screen"
+        body="After you tap Add, Safari stays open. Close it, find the new Group Boost icon on your Home Screen, and open the app from there. Notifications only work in that Home Screen app, so allowing them in Safari doesn't count. The Home Screen app starts signed out, so join your group or start the demo again there."
+        art={installed ? null : <HomeIcon />}
+      />
+      <Step
+        n={4}
+        important={!installed}
+        title="In the Home Screen app, turn on notifications and tap Allow"
+        body="Tap Turn on notifications, then Allow. Then send yourself a test below to make sure it works."
+        art={<AllowPrompt />}
+      />
       {action}
     </View>
   );
@@ -142,6 +160,9 @@ export function UnblockSteps() {
 
 const st = StyleSheet.create({
   step: { backgroundColor: color.card, borderRadius: radius.lg, padding: space.lg, gap: space.md },
+  important: { borderWidth: 2, borderColor: color.blue },
+  importantTag: { alignSelf: "flex-start", backgroundColor: color.blue, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 3 },
+  importantText: { color: color.onDark, fontFamily: font.medium, fontSize: 12 },
   num: { width: 26, height: 26, borderRadius: 13, backgroundColor: color.text, alignItems: "center", justifyContent: "center", marginTop: 1 },
   numText: { color: color.onDark, fontFamily: font.medium, fontSize: 13 },
   stage: { backgroundColor: color.bg, borderRadius: radius.md, padding: space.lg, alignItems: "center", justifyContent: "center", minHeight: 120, gap: space.sm },

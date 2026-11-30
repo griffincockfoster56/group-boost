@@ -3,6 +3,7 @@ import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useState } from "react";
 import { Pressable, Share, StyleSheet, View } from "react-native";
 import { TAB_CLEARANCE, TabBar } from "@/components/group-nav";
+import { TestPushButton } from "@/components/notify-card";
 import { Check, Copy, Refresh } from "@/components/icons";
 import { Avatar, Field, Header, IconButton, Notice, Pill, Screen, Section, Seg, T } from "@/components/ui";
 import { api, APP_URL, type GroupSettings } from "@/lib/api";
@@ -103,6 +104,12 @@ export default function Settings() {
           <CostSection g={g} />
         </>
       ) : null}
+
+      <Section title="Notifications">
+        <T v="small" muted>Check that this phone gets a ping when someone posts.</T>
+        <TestPushButton />
+        <Pill compact variant="light" label="Setup steps" onPress={() => router.push("/setup")} />
+      </Section>
 
       <Section title="Members" aside={String(g.members.length)}>
         {g.members.map((m) => (
