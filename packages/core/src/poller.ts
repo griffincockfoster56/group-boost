@@ -125,7 +125,8 @@ async function notifyNewPost(db: Db, group: Group, post: typeof posts.$inferSele
         groupId: group.id,
         postId: post.id,
         xPostId: post.xPostId,
-        url: `https://x.com/${author.handle}/status/${post.xPostId}`,
+        // Demo posts aren't on X, so a tap opens the post in the app instead.
+        ...(group.settings.demoMembers?.length ? {} : { url: `https://x.com/${author.handle}/status/${post.xPostId}` }),
       },
     })),
   );
