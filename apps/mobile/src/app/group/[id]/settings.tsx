@@ -7,6 +7,7 @@ import { TestPushButton } from "@/components/notify-card";
 import { Check, Copy, Refresh } from "@/components/icons";
 import { Avatar, Field, Header, IconButton, Notice, Pill, Screen, Section, Seg, T } from "@/components/ui";
 import { api, APP_URL, type GroupSettings } from "@/lib/api";
+import { leaveGroup } from "@/lib/leave";
 import { useSession } from "@/lib/session";
 import { color, radius, space } from "@/lib/theme";
 
@@ -135,7 +136,10 @@ export default function Settings() {
           compact
           variant="light"
           label="Leave group"
-          onPress={() => api(`/api/groups/${id}/members/${me?.user.id}`, { token, method: "DELETE" }).then(refresh).then(() => router.replace("/"))}
+          onPress={() =>
+            me &&
+            leaveGroup({ groupId: id, groupName: g.name, userId: me.user.id, token, isAdmin: admin, refresh }).catch((e) => setError((e as Error).message))
+          }
         />
         <Pill compact variant="light" label={`Sign out @${me?.user.handle ?? ""}`} onPress={() => signOut().then(() => router.replace("/"))} />
       </View>

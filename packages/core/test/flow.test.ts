@@ -105,3 +105,37 @@ describe("demo boost", () => {
     expect(posts.filter((p) => p.myEngagement.length > 0)).toHaveLength(1);
   });
 });
+
+describe("leaving a group", () => {
+  it("hands admin to the next member, and pauses an empty group", async () => {
+    const { removeMember } = await import("../src/service");
+    const { schema } = await import("../src/db/client");
+    const { eq } = await import("drizzle-orm");
+    const db = await createMemoryDb();
+    const { group, setupToken } = await createGroup(db, { name: "Leavers", xClientId: "mock", xBearerToken: "mock" });
+    const admin = await userForSession(db, (await signIn(db, "firstadmin", { setupToken })).sessionToken);
+    const member = await userForSession(db, (await signIn(db, "secondmember", { inviteCode: group.inviteCode })).sessionToken);
+
+    expect(await removeMember(db, group.id, admin.id, admin.id)).toEqual({ promoted: "secondmember", paused: false });
+    expect((await groupSettings(db, group.id, member.id)).role).toBe("admin");
+
+    expect(await removeMember(db, group.id, member.id, member.id)).toEqual({ promoted: null, paused: true });
+    const [g] = await db.select().from(schema.groups).where(eq(schema.groups.id, group.id));
+    expect(g.pausedReason).toBe("Everyone left the group");
+  });
+});
+
+describe("rejoining", () => {
+  it("lets someone who left come back, and unpauses the group", async () => {
+    const { removeMember } = await import("../src/service");
+    const db = await createMemoryDb();
+    const { group, setupToken } = await createGroup(db, { name: "Comeback", xClientId: "mock", xBearerToken: "mock" });
+    const me = await userForSession(db, (await signIn(db, "boomerang", { setupToken })).sessionToken);
+    await removeMember(db, group.id, me.id, me.id);
+    const back = await userForSession(db, (await signIn(db, "boomerang", { inviteCode: group.inviteCode })).sessionToken);
+    const s = await groupSettings(db, group.id, back.id);
+    expect(s.paused).toBe(false);
+    expect(s.members).toHaveLength(1);
+    expect(s.role).toBe("admin");
+  });
+});

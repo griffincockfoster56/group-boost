@@ -5,6 +5,5 @@ import { authed, route } from "@/lib/http";
 export const DELETE = route(async (req, ctx: RouteContext<"/api/groups/[id]/members/[userId]">) => {
   const { db, user } = await authed(req);
   const { id, userId } = await ctx.params;
-  await removeMember(db, id, user.id, userId);
-  return { ok: true };
+  return removeMember(db, id, user.id, userId);
 });

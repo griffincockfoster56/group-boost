@@ -2,6 +2,7 @@ import { router } from "expo-router";
 import { useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { leaveGroup } from "@/lib/leave";
 import { useSession } from "@/lib/session";
 import { color, radius } from "@/lib/theme";
 import { ArrowRight, Board, ChevronDown, Feed, Group } from "./icons";
@@ -48,7 +49,7 @@ export const TAB_CLEARANCE = 120;
  * where the pressed row turns white with an arrow.
  */
 export function GroupHeader({ groupId, right }: { groupId: string; right?: ReactNode }) {
-  const { me } = useSession();
+  const { me, token, refresh } = useSession();
   const [open, setOpen] = useState(false);
   const group = me?.groups.find((g) => g.id === groupId);
   const go = (href: string) => {
@@ -76,19 +77,29 @@ export function GroupHeader({ groupId, right }: { groupId: string; right?: React
           <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: color.line, marginVertical: 6, marginHorizontal: 12 }} />
           <MenuRow label="Join a group" onPress={() => go("/join")} />
           <MenuRow label="Start a group" onPress={() => go("/create")} />
+          {group && me ? (
+            <MenuRow
+              label="Leave this group"
+              muted
+              onPress={() => {
+                setOpen(false);
+                void leaveGroup({ groupId, groupName: group.name, userId: me.user.id, token, isAdmin: group.role === "admin", refresh });
+              }}
+            />
+          ) : null}
         </View>
       ) : null}
     </View>
   );
 }
 
-function MenuRow({ label, current, onPress }: { label: string; current?: boolean; onPress: () => void }) {
+function MenuRow({ label, current, muted, onPress }: { label: string; current?: boolean; muted?: boolean; onPress: () => void }) {
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [st.row, pressed && { backgroundColor: color.card }]}>
       {({ pressed }) => (
         <>
           {pressed ? <ArrowRight size={16} color={color.text} /> : null}
-          <T v="h3" color={current ? color.muted : color.text} style={{ fontSize: 22, lineHeight: 28 }}>{label}</T>
+          <T v="h3" color={current || muted ? color.muted : color.text} style={{ fontSize: muted ? 17 : 22, lineHeight: muted ? 24 : 28 }}>{label}</T>
         </>
       )}
     </Pressable>

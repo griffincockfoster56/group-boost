@@ -212,6 +212,15 @@ export async function completeSignIn(db: Db, opts: { origin: string; state: stri
     await db.insert(memberships).values({ groupId: group.id, userId: user.id, role: isSetup ? "admin" : "member", ...tokenFields });
   }
   if (isSetup) await db.update(groups).set({ setupTokenHash: null }).where(eq(groups.id, group.id));
+  if (group.pausedReason === "Everyone left the group") await db.update(groups).set({ pausedReason: null }).where(eq(groups.id, group.id));
+  // A group always has an admin: whoever joins an admin-less group takes it on.
+  const [anyAdmin] = await db
+    .select({ id: memberships.id })
+    .from(memberships)
+    .where(and(eq(memberships.groupId, group.id), eq(memberships.role, "admin"), isNull(memberships.removedAt)));
+  if (!anyAdmin) {
+    await db.update(memberships).set({ role: "admin" }).where(and(eq(memberships.groupId, group.id), eq(memberships.userId, user.id)));
+  }
 
   const sessionToken = randomToken();
   await db.insert(sessions).values({ tokenHash: sha256(sessionToken), userId: user.id });
@@ -449,12 +458,40 @@ export async function rotateInvite(db: Db, groupId: string, userId: string) {
   return { inviteCode: g.inviteCode };
 }
 
+/**
+ * Removes a member (admin), or lets a member leave (target = self). If the last
+ * admin leaves, the longest-standing member becomes admin. If no real people
+ * are left, the group stops checking X so it stops costing anything.
+ */
 export async function removeMember(db: Db, groupId: string, userId: string, targetUserId: string) {
-  await requireMembership(db, groupId, userId, targetUserId === userId ? undefined : "admin");
-  await db
-    .update(memberships)
-    .set({ removedAt: new Date(), accessTokenEnc: null, refreshTokenEnc: null })
-    .where(and(eq(memberships.groupId, groupId), eq(memberships.userId, targetUserId)));
+  const { group } = await requireMembership(db, groupId, userId, targetUserId === userId ? undefined : "admin");
+  const where = and(eq(memberships.groupId, groupId), eq(memberships.userId, targetUserId));
+  if (targetUserId === userId) {
+    // Leaving on your own: drop the membership so you can rejoin later. Your posts and boosts stay in the history.
+    await db.delete(memberships).where(where);
+  } else {
+    // Removed by an admin: keep the row so the same invite can't be used to rejoin.
+    await db.update(memberships).set({ removedAt: new Date(), accessTokenEnc: null, refreshTokenEnc: null }).where(where);
+  }
+
+  const remaining = await db
+    .select({ membershipId: memberships.id, role: memberships.role, handle: users.handle })
+    .from(memberships)
+    .innerJoin(users, eq(users.id, memberships.userId))
+    .where(and(eq(memberships.groupId, groupId), isNull(memberships.removedAt)))
+    .orderBy(memberships.joinedAt);
+  const simulated = new Set(group.settings.demoMembers ?? []);
+  const people = remaining.filter((m) => !simulated.has(m.handle));
+
+  if (!people.length) {
+    await db.update(groups).set({ pausedReason: "Everyone left the group" }).where(eq(groups.id, groupId));
+    return { promoted: null, paused: true };
+  }
+  if (!people.some((m) => m.role === "admin")) {
+    await db.update(memberships).set({ role: "admin" }).where(eq(memberships.id, people[0].membershipId));
+    return { promoted: people[0].handle, paused: false };
+  }
+  return { promoted: null, paused: false };
 }
 
 export async function registerDevice(db: Db, userId: string, pushToken: string, platform?: string) {

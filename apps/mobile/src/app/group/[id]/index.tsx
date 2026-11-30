@@ -110,7 +110,7 @@ export default function Feed() {
         <Card style={{ backgroundColor: "#d9e0e3" }}>
           <T v="smallMedium">This is a demo group</T>
           <T v="small" muted>
-            {`You're signed in as @${me?.user.handle ?? "you"}, a demo account. Five simulated members post every minute or so and boost each other. Tap Boost to record yours, then check the leaderboard. Start a real group from the menu up top when you have an X developer app.`}
+            {`You're signed in as @${me?.user.handle ?? "you"}, a demo account. Five simulated members post every minute or so and boost each other. Tap Boost to record yours. It also opens a real sample post on X so you can see the flow. Then check the leaderboard. Start a real group from the menu up top when you have an X developer app.`}
           </T>
         </Card>
       ) : null}

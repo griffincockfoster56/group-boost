@@ -5,7 +5,7 @@ import { ENGAGEMENT_ICON, Heart, Quote, Reply, Repost, XLogo } from "@/component
 import { Avatar, Card, Header, IconButton, Notice, Pill, Screen, Section, Stat, T } from "@/components/ui";
 import { api, type EngagementType, type PostDetail } from "@/lib/api";
 import { duration, since, useNow } from "@/lib/format";
-import { boostPost, openPost } from "@/lib/open";
+import { boostPost, DEMO_SAMPLE_POST, openPost } from "@/lib/open";
 import { useSession } from "@/lib/session";
 import { color, space } from "@/lib/theme";
 
@@ -45,7 +45,7 @@ export default function Post() {
   const count = (t: EngagementType) => post.members.reduce((n, m) => n + m.engagements.filter((e) => e.type === t && !e.gone).length, 0);
   const mine = post.author?.userId === me?.user.id;
   const demo = !!me?.groups.find((g) => g.id === id)?.demo;
-  const open = () => (demo ? undefined : openPost(post.xPostId, post.url));
+  const open = () => (demo ? openPost(DEMO_SAMPLE_POST.xPostId, DEMO_SAMPLE_POST.url) : openPost(post.xPostId, post.url));
   const boosted = post.members.some((m) => m.userId === me?.user.id && m.firstResponseSec != null);
   const boost = () =>
     boostPost({ demo, groupId: id, postId: post.id, xPostId: post.xPostId, url: post.url, token })
@@ -54,7 +54,7 @@ export default function Post() {
 
   return (
     <Screen>
-      <Header title="Post activity" right={demo ? undefined : <IconButton onPress={open}><XLogo size={15} color={color.text} /></IconButton>} />
+      <Header title="Post activity" right={<IconButton onPress={open}><XLogo size={15} color={color.text} /></IconButton>} />
       <Card style={{ flexDirection: "row", gap: 10 }}>
         <Avatar handle={post.author?.handle} />
         <View style={{ flex: 1, gap: 4 }}>
@@ -68,8 +68,11 @@ export default function Post() {
         <Stat value={String(count("reply"))} label="Replies" Icon={Reply} />
         <Stat value={String(count("quote"))} label="Quotes" Icon={Quote} />
       </View>
-      {mine || (demo && boosted) ? null : demo ? (
-        <Pill variant="blue" label="Boost" onPress={boost} />
+      {mine ? null : demo ? (
+        <View style={{ gap: space.sm }}>
+          <Pill variant="blue" label={boosted ? "Open the sample post on X" : "Boost and open X"} Icon={XLogo} onPress={boosted ? open : boost} />
+          <T v="small" muted>{"Demo posts only exist in Group Boost, so this opens a real public post instead: Jack Dorsey's first tweet. In a real group it opens this exact post."}</T>
+        </View>
       ) : (
         <Pill variant="blue" label="Open in X" Icon={XLogo} onPress={boost} />
       )}
